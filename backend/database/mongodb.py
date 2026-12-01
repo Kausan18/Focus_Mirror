@@ -42,3 +42,6 @@ async def disconnect():
     if client:
         client.close()
         print("✓ MongoDB disconnected")
+
+async def get_database():
+    return get_db()

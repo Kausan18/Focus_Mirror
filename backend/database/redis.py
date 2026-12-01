@@ -1,30 +1,21 @@
-from motor.motor_asyncio import AsyncIOMotorClient
+import redis.asyncio as aioredis
 from config import get_settings
 
 settings = get_settings()
+redis_client: aioredis.Redis = None
 
-# Single client instance — motor manages the connection pool internally
-client: AsyncIOMotorClient = None
-
-
-def get_client() -> AsyncIOMotorClient:
-    return client
-
-
-def get_db():
-    return client[settings.mongo_db]
-
+def get_redis() -> aioredis.Redis: return redis_client
 
 async def connect():
-    global client
-    client = AsyncIOMotorClient(settings.mongo_url)
-    # Verify connection on startup
-    await client.admin.command("ping")
-    print("✓ MongoDB connected")
-
+    global redis_client
+    redis_client = aioredis.from_url(settings.redis_url, encoding="utf-8", decode_responses=True)
+    await redis_client.ping()
+    print("✓ Redis connected")
 
 async def disconnect():
-    global client
-    if client:
-        client.close()
-        print("✓ MongoDB disconnected")
+    global redis_client
+    if redis_client:
+        await redis_client.close()
+
+async def get_redis_client():
+    return get_redis()
