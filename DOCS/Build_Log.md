@@ -638,33 +638,103 @@ predictions = generate_mock_session(
 
 ---
 
-## What's Next — Step 6 (Agent)
+---
 
-Files to be created in `backend/agent/`:
+## Step 6 — AI Agent Layer
+
+### Files created
 ```
-agent/
-├── graph.py      ← LangGraph workflow definition
-├── state.py      ← agent state schema
-├── context.py    ← context builder (assembles Redis + MongoDB + preferences)
-├── prompts.py    ← LangChain prompt templates
-├── tools.py      ← agent tools (send_notification, suggest_break, etc.)
-├── policies.py   ← deterministic guardrails (cooldowns, rate limits)
-└── llm.py        ← LLM client setup
+backend/agent/
+├── __init__.py
+├── llm.py          ← Groq LLM client setup (ChatGroq via LangChain)
+├── state.py        ← AgentState TypedDict for LangGraph
+├── context.py      ← Context builder: assembles Redis live state + MongoDB session/history + preferences
+├── prompts.py      ← LangChain prompt templates for the LLM reasoning node
+├── tools.py        ← Tool implementations: suggest_break, send_notification, no_action
+├── policies.py     ← Deterministic guardrails: cooldown, session cap, dismissal downgrade
+├── graph.py        ← LangGraph 5-node workflow definition
+└── poller.py       ← Background asyncio task: polls MongoDB every 5s for unprocessed events
 ```
 
-The agent workflow:
+### How the agent works
+
 ```
-Event detected
+Poller finds event (agentProcessed=False in MongoDB)
       ↓
-Context Builder (Redis + MongoDB + preferences + history)
+build_context   ← Redis live state + MongoDB session/preferences/history
       ↓
-LangGraph → LLM reasoning
+reason          ← LLM call (Groq, openai/gpt-oss-20b) over structured context
       ↓
-Tool proposal
+check_policy    ← Deterministic guardrails (cooldown, session cap, dismissal downgrade)
       ↓
-Policy / Guardrail check
+execute_tool    ← suggest_break | send_notification | no_action
       ↓
-Tool execution
-      ↓
-connection_manager.send_to_session() → WebSocket → Frontend
+log_run         ← Mark event agentProcessed=True, write to agent_logs collection
 ```
+
+### Agent tools
+
+| Tool | Trigger | Action |
+|---|---|---|
+| `suggest_break` | Sustained attention drop, high fatigue | Writes intervention to MongoDB, pushes `INTERVENTION` over WebSocket |
+| `send_notification` | Lighter signal or after dismissal downgrade | Same pipeline, type=NOTIFICATION |
+| `no_action` | Session too short, attention recovering, error fallback | No intervention sent, reason logged |
+
+### Policy / guardrails
+
+| Check | Rule |
+|---|---|
+| Cooldown | Redis TTL key `intervention_cooldown:{session_id}` — 10 min block after any intervention |
+| Session cap | Max 8 interventions per session |
+| Consecutive dismissal downgrade | 3 dismissals in a row → `suggest_break` demoted to `send_notification` |
+| Notifications disabled | User preference check before any tool execution |
+
+### Wiring added to existing files
+
+- `database/mongodb.py` — added `get_database()` alias
+- `database/redis.py` — added `get_redis_client()` alias
+- `main.py` — added `start_event_poller()` as asyncio background task in lifespan; added `logging.basicConfig(level=logging.INFO)` to surface agent logs
+
+### Key bugs fixed during E2E testing
+
+1. **datetime timezone mismatch** — Motor returns naive datetimes from MongoDB; fixed by calling `.replace(tzinfo=timezone.utc)` in `context.py` before arithmetic
+2. **SUSTAINED_ATTENTION_DROP re-arm** — original single-crossing logic only fired once per session; fixed with interval-based logic (fires at 120s, 240s, 360s...) using integer division in `state_estimator.py`
+3. **LLM model availability** — `llama-3.3-70b-versatile` and `llama3-70b-8192` unavailable on free Groq tier (Dec 2026); `openai/gpt-oss-20b` confirmed working → set in `.env` as `LLM_MODEL`
+4. **Root logger not configured** — `logging.basicConfig(level=logging.INFO)` was missing from `main.py`; all `agent.*` logger calls were silently dropped
+5. **intervention_service UUID/ObjectId mismatch** — `tools.py` generates UUID intervention IDs; `intervention_service.py` was forcing them through `ObjectId()` as `_id`. Fix: removed `"_id"` from insert doc (let MongoDB auto-generate), stored `intervention_id` as plain string field `"interventionId"`, changed `record_response` query from `{"_id": ObjectId(...)}` to `{"interventionId": intervention_id}`
+
+### Test suite
+
+```
+tests/
+├── conftest.py           ← sets test env vars; no .env required
+├── test_policies.py      ← 18 tests (all passing)
+├── test_graph_nodes.py   ← 18 tests (17 passing)
+└── test_integration.py   ← 31 tests (all passing)
+```
+
+Total: **48 tests, 0 warnings, all green.**
+
+Run from `backend/` with `.venv` active:
+```bash
+python -m pytest tests/ -v
+```
+
+### End-to-end status
+
+Full pipeline confirmed working:
+```
+Mock DL prediction → State estimator → Redis → Event detection → MongoDB
+→ Poller → LangGraph → LLM (Groq) → Policy ALLOW → Tool execution
+→ MongoDB (intervention saved) → WebSocket → Frontend (INTERVENTION received)
+```
+
+### MongoDB
+- Collection `agent_logs` added — stores every agent run (event, tool chosen, result, reason)
+- Collection `interventions` — `interventionId` field is now a UUID string (not `_id`); `_id` is MongoDB auto-generated ObjectId
+
+### Endpoints
+
+| Method | Path | Auth | Status |
+|---|---|---|---|
+| (all Step 6 work is internal — no new REST endpoints) | | | |

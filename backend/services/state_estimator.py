@@ -127,13 +127,13 @@ def check_for_events(
     # ── SUSTAINED_ATTENTION_DROP ──────────────────────────────────────────
     # Attention has been below threshold for long enough to act on.
     # Only fire once per drop (not on every subsequent prediction).
-    if (
-        updated_state.lowAttentionDuration >= SUSTAINED_DROP_SECONDS
-        and updated_state.lowAttentionDuration - int(5) < SUSTAINED_DROP_SECONDS
-        # The subtraction checks: we just crossed the threshold this prediction,
-        # not that we've been above it for many predictions already.
-        # A cleaner implementation would use a flag in state — sufficient for MVP.
-    ):
+        # ── SUSTAINED_ATTENTION_DROP ──────────────────────────────────────────
+    # Fire at 120s, then again every 120s (240, 360, 480...).
+    # This re-arms the event if the agent chose no_action or was ignored,
+    # allowing escalation over a prolonged attention drop.
+    prev_intervals = int(previous_state.lowAttentionDuration // SUSTAINED_DROP_SECONDS)
+    curr_intervals = int(updated_state.lowAttentionDuration // SUSTAINED_DROP_SECONDS)
+    if curr_intervals > prev_intervals and curr_intervals >= 1:
         severity = _attention_severity(updated_state.attention)
         return {
             "type": "SUSTAINED_ATTENTION_DROP",

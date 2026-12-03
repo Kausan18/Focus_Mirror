@@ -29,7 +29,7 @@ async def record_intervention(
     """
     db = get_db()
     doc = {
-        "_id": ObjectId(intervention_id),
+        "interventionId": intervention_id,   # UUID string — correlation token for WS round-trip
         "sessionId": session_id,
         "userId": ObjectId(user_id),
         "type": intervention_type,
@@ -61,13 +61,8 @@ async def record_response(
     live_state = await _get_live_state(session_id)
     attention_after = live_state.attention if live_state else None
 
-    try:
-        oid = ObjectId(intervention_id)
-    except Exception:
-        return None
-
     result = await db["interventions"].find_one_and_update(
-        {"_id": oid},
+        {"interventionId": intervention_id},
         {"$set": {
             "response": response,
             "respondedAt": datetime.now(timezone.utc),

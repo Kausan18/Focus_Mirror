@@ -33,13 +33,13 @@ def get_llm() -> BaseChatModel:
     lru_cache means the LLM client object is built once and reused —
     no reconnection overhead per agent invocation.
     """
-    provider = settings.LLM_PROVIDER.lower()
+    provider = settings.llm_provider.lower()
 
     if provider == "anthropic":
         from langchain_anthropic import ChatAnthropic
         return ChatAnthropic(
-            model=settings.LLM_MODEL,
-            api_key=settings.LLM_API_KEY,
+            model=settings.llm_model,
+            api_key=settings.llm_api_key,
             temperature=0.2,       # low temp: we want consistent, structured decisions
             max_tokens=512,        # agent responses are short tool calls, not essays
         )
@@ -47,8 +47,8 @@ def get_llm() -> BaseChatModel:
     elif provider == "openai":
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(
-            model=settings.LLM_MODEL,
-            api_key=settings.LLM_API_KEY,
+            model=settings.llm_model,
+            api_key=settings.llm_api_key,
             temperature=0.2,
             max_tokens=512,
         )
@@ -56,8 +56,8 @@ def get_llm() -> BaseChatModel:
     elif provider == "groq":
         from langchain_groq import ChatGroq
         return ChatGroq(
-            model=settings.LLM_MODEL,
-            api_key=settings.LLM_API_KEY,
+            model=settings.llm_model,
+            api_key=settings.llm_api_key,
             temperature=0.2,
             max_tokens=512,
         )
@@ -65,7 +65,7 @@ def get_llm() -> BaseChatModel:
     elif provider == "ollama":
         from langchain_ollama import ChatOllama
         return ChatOllama(
-            model=settings.LLM_MODEL,
+            model=settings.llm_model,
             temperature=0.2,
         )
 

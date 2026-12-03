@@ -82,6 +82,8 @@ async def build_context(
         session_doc = await db.sessions.find_one({"_id": ObjectId(session_id)})
         if session_doc:
             started_at = session_doc.get("startTime", datetime.now(timezone.utc))
+            if started_at.tzinfo is None:
+                started_at = started_at.replace(tzinfo=timezone.utc)
             elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
             context["session"] = {
                 "durationSeconds": int(elapsed),

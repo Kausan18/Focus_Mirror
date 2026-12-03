@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,6 +7,11 @@ from database.mongodb import connect, disconnect as disconnect_mongo
 from database.redis import connect as connect_redis, disconnect as disconnect_redis
 from agent.poller import start_event_poller
 from websocket import session_ws
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
+)
 
 
 @asynccontextmanager

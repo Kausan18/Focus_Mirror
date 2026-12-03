@@ -24,9 +24,9 @@ class Settings(BaseSettings):
     jwt_expiry_minutes: int = 60
 
     # LLM (used in Step 6)
-    llm_provider: str = "anthropic"
+    llm_provider: str = "groq"
     llm_api_key: str = ""
-    llm_model: str = "claude-sonnet-4-6"
+    llm_model: str = "llama-3.3-70b-versatile"
 
 
 @lru_cache()
