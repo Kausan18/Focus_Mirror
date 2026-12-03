@@ -1,0 +1,64 @@
+# ---------- Paths ----------
+paths:
+  # Google Drive root (used when running in Colab)
+  colab_root: /content/drive/MyDrive/FocusMirror
+  # Fast local disk in Colab. Unzip datasets here for quicker video reads.
+  colab_local_data: /content/data
+  # Local root (used outside Colab). Empty = project folder (dl/)
+  local_root: ""
+  # Folder names, relative to the root
+  raw_dir: raw
+  features_dir: features
+  models_dir: models
+  reports_dir: reports
+  nthu_name: NTHU_DDD
+  daisee_name: DAiSEE
+
+# ---------- Video / windowing ----------
+video:
+  sample_fps: 10              # frames per second analysed
+  window_seconds: 10          # window length for aggregate features
+  window_stride_seconds: 5
+  min_valid_face_ratio: 0.6   # windows with fewer valid face frames are dropped
+  max_frame_side: 640         # resize big frames before MediaPipe (speed)
+
+# ---------- NTHU-DDD ----------
+nthu:
+  # Binary fatigue target: 0 = alert, 1 = drowsy
+  positive_label: 1
+  video_extensions: [".avi", ".mp4", ".mov"]
+  image_extensions: [".jpg", ".jpeg", ".png"]
+  # Split by SUBJECT, never by window, to avoid leakage
+  val_subject_fraction: 0.2
+  test_subject_fraction: 0.2
+
+# ---------- Features ----------
+features:
+  ear_blink_threshold: 0.21
+  ear_blink_min_frames: 2
+  perclos_ear_threshold: 0.20
+  mar_yawn_threshold: 0.6
+
+# ---------- Model ----------
+model:
+  hidden_dims: [128, 64]
+  dropout: 0.3
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 128
+  epochs: 60
+  patience: 10
+  seed: 42
+
+# ---------- Pretrained auxiliary models (HuggingFace) ----------
+pretrained:
+  enabled: true
+  cache_dir: ""                     # empty = default HuggingFace cache
+  face_crop_margin: 0.25            # expand MediaPipe face bbox by 25%
+  sample_interval_seconds: 0.5      # throttle CNN/ONNX inference in live streams
+  wakee_repo: "Terorra/wakee-reloaded"
+  wakee_filename: "model.onnx"
+  engagement_repo: "sujalsuyash/student-engagement-models"
+  engagement_filename: "daisee_imagenet_final_model.pth"
+  wakee_weight: 0.65
+  engagement_weight: 0.35
