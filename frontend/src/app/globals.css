@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+/*
+ * FocusMirror Visual Design System — Deep Navy & Indigo SaaS Theme.
+ * Layered midnight-navy canvas, distinct elevated blue-navy surfaces,
+ * and coordinated electric-cyan, indigo, emerald-teal, amber, and coral accents.
+ */
+:root {
+  --background: #0c152c;
+  --foreground: #f4f7ff;
+  --surface: #13203d;
+  --surface-elevated: #1a2b50;
+  --surface-inset: #0a1226;
+  --muted: #9eb0d0;
+  --border: #253860;
+  --accent: #38bdf8;
+  --accent-strong: #0ea5e9;
+  --indigo: #818cf8;
+  --success: #2dd4bf;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 65% 45% at 12% -5%, rgba(99, 102, 241, 0.24), transparent 65%),
+    radial-gradient(ellipse 60% 42% at 88% 0%, rgba(14, 165, 233, 0.2), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 50% 105%, rgba(30, 58, 138, 0.28), transparent 70%),
+    linear-gradient(180deg, #0f1b38 0%, #0b142a 52%, #091124 100%);
+  background-attachment: fixed;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+/* Accessible keyboard focus ring */
+:where(a, button, input, select, summary):focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.85);
+  outline-offset: 2px;
+}
+
+/* Custom navy scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a1226;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(129, 140, 248, 0.3);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+/* Primary hero / command banner surface */
+.fm-hero-panel {
+  background: linear-gradient(
+    135deg,
+    rgba(29, 47, 92, 0.92) 0%,
+    rgba(19, 32, 61, 0.96) 52%,
+    rgba(24, 38, 78, 0.92) 100%
+  );
+  border: 1px solid rgba(148, 184, 255, 0.2);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 1px 0 0 rgba(191, 219, 254, 0.12) inset,
+    0 20px 48px rgba(4, 10, 28, 0.48);
+}
+
+/* Elevated navy card */
+.fm-card {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 36, 68, 0.94) 0%,
+    rgba(17, 29, 55, 0.96) 100%
+  );
+  border: 1px solid rgba(148, 184, 255, 0.14);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 rgba(191, 219, 254, 0.08) inset,
+    0 14px 36px rgba(4, 10, 28, 0.38);
+}
+
+/* Softer secondary panel to avoid repetitive boxed cards */
+.fm-card-soft {
+  background: rgba(17, 29, 56, 0.68);
+  border: 1px solid rgba(148, 184, 255, 0.12);
+  border-radius: 1rem;
+  box-shadow: 0 10px 28px rgba(4, 10, 28, 0.26);
+}
+
+/* Recessed navy inset for charts, strips & inner panels */
+.fm-inset {
+  background-color: rgba(9, 17, 36, 0.78);
+  border: 1px solid rgba(148, 184, 255, 0.11);
+  border-radius: 0.75rem;
+}
+
+/* Semantic tinted metric card washes */
+.fm-metric-sky {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.18), transparent 58%),
+    linear-gradient(180deg, rgba(22, 38, 72, 0.96) 0%, rgba(16, 28, 54, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 rgba(125, 211, 252, 0.14) inset,
+    0 14px 34px rgba(4, 10, 28, 0.38);
+}
+
+.fm-metric-amber {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(251, 191, 36, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(24, 36, 66, 0.96) 0%, rgba(17, 28, 52, 0.98) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.24);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 rgba(253, 230, 138, 0.12) inset,
+    0 14px 34px rgba(4, 10, 28, 0.38);
+}
+
+.fm-metric-rose {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(251, 113, 133, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(26, 34, 66, 0.96) 0%, rgba(18, 26, 52, 0.98) 100%);
+  border: 1px solid rgba(251, 113, 133, 0.24);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 rgba(254, 205, 211, 0.12) inset,
+    0 14px 34px rgba(4, 10, 28, 0.38);
+}
+
+.fm-metric-teal {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(45, 212, 191, 0.17), transparent 58%),
+    linear-gradient(180deg, rgba(20, 38, 70, 0.96) 0%, rgba(15, 29, 54, 0.98) 100%);
+  border: 1px solid rgba(45, 212, 191, 0.24);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 rgba(153, 246, 228, 0.12) inset,
+    0 14px 34px rgba(4, 10, 28, 0.38);
+}
+
+/* Primary vibrant CTA button */
+.fm-btn-primary {
+  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #6366f1 100%);
+  color: #061024;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.28);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.fm-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.36);
+}
+
+.fm-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
