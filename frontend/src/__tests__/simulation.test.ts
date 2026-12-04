@@ -22,6 +22,7 @@ describe("FocusSimulationEngine timing and preferences", () => {
     assert.equal(normal.breakTargetMonitoringSeconds, NORMAL_TIMING_CONFIG.breakTargetMonitoringSeconds);
     assert.ok(normal.metricUpdateIntervalMs >= 20_000 && normal.metricUpdateIntervalMs <= 30_000);
     assert.equal(normal.breakTargetMonitoringSeconds, 300);
+    assert.equal(normal.snoozeDelayMs, 180_000);
 
     const frequent = getEffectiveTimingConfig("normal", "frequent");
     assert.equal(frequent.breakTargetMonitoringSeconds, 240);
@@ -97,7 +98,7 @@ describe("FocusSimulationEngine 5-minute coherent demo flow", () => {
     const engine = new FocusSimulationEngine({
       metricUpdateIntervalMs: 25_000,
       breakTargetMonitoringSeconds: 300,
-      snoozeDelayMs: 60_000,
+      snoozeDelayMs: 180_000,
     });
 
     engine.startMonitoring("DEEP_WORK");
@@ -124,16 +125,21 @@ describe("FocusSimulationEngine 5-minute coherent demo flow", () => {
     assert.equal(dropAlert.payload.attention, latest.attention);
     assert.equal(dropAlert.payload.lowAttentionDuration, latest.lowAttentionDuration);
 
-    // Accept break -> pauses monitoring -> resume -> gradual recovery
+    // Accept break -> pauses monitoring, preserves sessionId & data -> resume -> same session continues
+    const sessionIdBeforeBreak = snap.sessionId;
+    const seriesCountBeforeBreak = snap.series.length;
     const firstActivityId = snap.activeRecommendation.activityId;
     const firstActivityName = snap.activeRecommendation.activityName;
     engine.respondToBreak("ACCEPTED");
     assert.equal(engine.getSnapshot().status, "on_break");
+    assert.equal(engine.getSnapshot().sessionId, sessionIdBeforeBreak);
+    assert.equal(engine.getSnapshot().series.length, seriesCountBeforeBreak);
 
     const attentionBeforeResume =
       engine.getSnapshot().series[engine.getSnapshot().series.length - 1].attention;
     engine.resumeFromBreak();
     assert.equal(engine.getSnapshot().status, "monitoring");
+    assert.equal(engine.getSnapshot().sessionId, sessionIdBeforeBreak);
 
     const attentionAfterResume =
       engine.getSnapshot().series[engine.getSnapshot().series.length - 1].attention;
@@ -184,5 +190,44 @@ describe("FocusSimulationEngine 5-minute coherent demo flow", () => {
     assert.ok(recovered.attention > fatigued.attention);
     assert.ok(recovered.fatigue < fatigued.fatigue);
     assert.equal(recovered.attentionTrend, "IMPROVING");
+  });
+
+  it("snoozes for exactly 3 minutes (180,000 ms), keeps monitoring active, and prevents duplicate timers", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const engine = new FocusSimulationEngine();
+
+    engine.startMonitoring("DEEP_WORK");
+    const activeSessionId = engine.getSnapshot().sessionId;
+    engine.triggerBreakRecommendation();
+    const initialRec = engine.getSnapshot().activeRecommendation;
+    assert.ok(initialRec);
+
+    engine.respondToBreak("SNOOZED");
+    assert.equal(engine.getSnapshot().activeRecommendation, null);
+    assert.equal(engine.getSnapshot().status, "monitoring");
+    assert.equal(engine.getSnapshot().sessionId, activeSessionId);
+
+    // Advance 2 minutes 59 seconds: suggestion must not reappear yet
+    t.mock.timers.tick(179_000);
+    assert.equal(engine.getSnapshot().activeRecommendation, null);
+
+    // Trigger another recommendation and snooze again before first timer fires -> replaces previous timer
+    engine.triggerBreakRecommendation(initialRec.activityId);
+    engine.respondToBreak("SNOOZED");
+    assert.equal(engine.getSnapshot().activeRecommendation, null);
+
+    // Advance 1 second (when the first timer would have fired): must NOT fire
+    t.mock.timers.tick(1_000);
+    assert.equal(engine.getSnapshot().activeRecommendation, null);
+
+    // Advance remaining 179 seconds to complete the second 180,000 ms snooze
+    t.mock.timers.tick(179_000);
+    const resumedRec = engine.getSnapshot().activeRecommendation;
+    assert.ok(resumedRec);
+    assert.equal(resumedRec.activityId, initialRec.activityId);
+    assert.equal(engine.getSnapshot().status, "monitoring");
+    assert.equal(engine.getSnapshot().sessionId, activeSessionId);
+
+    engine.stopMonitoring();
   });
 });

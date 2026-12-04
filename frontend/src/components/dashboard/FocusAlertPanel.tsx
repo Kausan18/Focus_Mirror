@@ -117,7 +117,7 @@ function extractPayloadEntries(
 
 export function FocusAlertPanel({ alerts, onDismiss }: FocusAlertPanelProps) {
   return (
-    <section className="rounded-2xl border border-white/[0.08] bg-surface p-5 shadow-[0_14px_32px_rgba(2,6,23,0.3)]">
+    <section className="fm-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-white">Focus Alerts</h2>
@@ -156,8 +156,8 @@ export function FocusAlertPanel({ alerts, onDismiss }: FocusAlertPanelProps) {
                         {alert.severity}
                       </span>
                       {alert.isDemo ? (
-                        <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
-                          Demo Simulation
+                        <span className="rounded-full border border-violet-400/25 bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-200">
+                          Preview
                         </span>
                       ) : null}
                     </div>

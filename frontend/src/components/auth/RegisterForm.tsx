@@ -186,10 +186,10 @@ export function RegisterForm() {
             <p className="mt-2 text-xs text-amber-200/90">
               No account was created locally. Retry when the API is online, or{" "}
               <Link
-                href="/dashboard?mode=mock"
+                href="/dashboard"
                 className="font-medium underline underline-offset-2 hover:text-white"
               >
-                open Demo Replay
+                open Preview Mode
               </Link>
               .
             </p>

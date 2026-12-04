@@ -1,20 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-
-type CameraStatus =
-  | "idle"
-  | "requesting"
-  | "streaming"
-  | "stopped"
-  | "denied"
-  | "unsupported"
-  | "error";
-
-type WebRtcStatus = "not-started" | "local-ready" | "not-supported";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  cameraStore,
+  type PersistentCameraStatus,
+} from "@/lib/camera/cameraStore";
 
 type CameraMonitorProps = {
-  isDemoMode?: boolean;
+  isPreviewMode?: boolean;
   onCameraStarted?: () => void;
   onCameraStopped?: () => void;
   onCameraError?: (message: string) => void;
@@ -35,17 +28,7 @@ function getServerMediaDevicesSupport(): boolean {
   return true;
 }
 
-function stopStream(stream: MediaStream | null): void {
-  if (!stream) {
-    return;
-  }
-
-  for (const track of stream.getTracks()) {
-    track.stop();
-  }
-}
-
-function getCameraStatusDisplay(status: CameraStatus): {
+function getCameraStatusDisplay(status: PersistentCameraStatus): {
   label: string;
   pillClass: string;
   dotClass: string;
@@ -56,15 +39,24 @@ function getCameraStatusDisplay(status: CameraStatus): {
     case "streaming":
       return {
         label: "Camera active",
-        pillClass: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
-        dotClass: "bg-emerald-400 animate-pulse",
+        pillClass: "border-teal-400/30 bg-teal-400/12 text-teal-200",
+        dotClass: "bg-teal-400 animate-pulse",
         overlayTitle: "Camera active",
         overlayDetail: "Local preview running",
+      };
+    case "paused_for_break":
+      return {
+        label: "Paused for break",
+        pillClass: "border-violet-400/30 bg-violet-400/12 text-violet-200",
+        dotClass: "bg-violet-400",
+        overlayTitle: "Camera paused for break",
+        overlayDetail:
+          "Camera is turned off while you rest. Resume monitoring to restart.",
       };
     case "requesting":
       return {
         label: "Requesting permission",
-        pillClass: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+        pillClass: "border-amber-400/30 bg-amber-400/12 text-amber-200",
         dotClass: "bg-amber-400 animate-pulse",
         overlayTitle: "Requesting camera permission...",
         overlayDetail: "Allow browser camera access to start local preview",
@@ -72,7 +64,7 @@ function getCameraStatusDisplay(status: CameraStatus): {
     case "denied":
       return {
         label: "Permission denied",
-        pillClass: "border-rose-400/30 bg-rose-400/10 text-rose-200",
+        pillClass: "border-rose-400/30 bg-rose-400/12 text-rose-200",
         dotClass: "bg-rose-400",
         overlayTitle: "Camera permission denied",
         overlayDetail: "Enable camera access in your browser settings and retry",
@@ -88,7 +80,7 @@ function getCameraStatusDisplay(status: CameraStatus): {
     case "unsupported":
       return {
         label: "Camera unavailable",
-        pillClass: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+        pillClass: "border-amber-400/30 bg-amber-400/12 text-amber-200",
         dotClass: "bg-amber-400",
         overlayTitle: "Camera API unavailable",
         overlayDetail: "getUserMedia is not supported in this browser context",
@@ -96,7 +88,7 @@ function getCameraStatusDisplay(status: CameraStatus): {
     case "error":
       return {
         label: "Camera error",
-        pillClass: "border-rose-400/30 bg-rose-400/10 text-rose-200",
+        pillClass: "border-rose-400/30 bg-rose-400/12 text-rose-200",
         dotClass: "bg-rose-400",
         overlayTitle: "Unable to access camera",
         overlayDetail: "Check that a camera is connected and not in use",
@@ -114,23 +106,18 @@ function getCameraStatusDisplay(status: CameraStatus): {
 }
 
 export function CameraMonitor({
-  isDemoMode = false,
+  isPreviewMode = false,
   onCameraStarted,
   onCameraStopped,
   onCameraError,
 }: CameraMonitorProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
-  const onCameraStoppedRef = useRef(onCameraStopped);
 
-  useEffect(() => {
-    onCameraStoppedRef.current = onCameraStopped;
-  }, [onCameraStopped]);
-
-  const [cameraStatus, setCameraStatus] = useState<CameraStatus>("idle");
-  const [webrtcStatus, setWebrtcStatus] = useState<WebRtcStatus>("not-started");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const camera = useSyncExternalStore(
+    cameraStore.subscribe,
+    cameraStore.getSnapshot,
+    cameraStore.getServerSnapshot,
+  );
 
   const supportsMediaDevices = useSyncExternalStore(
     subscribeNoop,
@@ -138,123 +125,53 @@ export function CameraMonitor({
     getServerMediaDevicesSupport,
   );
 
-  const supportsPeerConnection = typeof RTCPeerConnection !== "undefined";
-
-  function cleanupMediaResources(): void {
-    stopStream(streamRef.current);
-    streamRef.current = null;
-
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-
-    if (peerConnectionRef.current) {
-      peerConnectionRef.current.close();
-      peerConnectionRef.current = null;
-    }
-  }
-
+  // Re-attach existing persistent MediaStream whenever CameraMonitor mounts
+  // (e.g. returning from History, Analytics, or Settings) without stopping tracks on unmount.
   useEffect(() => {
-    return () => {
-      const wasStreaming = streamRef.current !== null;
-      cleanupMediaResources();
-      if (wasStreaming) {
-        onCameraStoppedRef.current?.();
-      }
-    };
-  }, []);
-
-  async function startCamera(): Promise<void> {
-    if (!supportsMediaDevices) {
-      const msg =
-        "Camera APIs are unavailable in this browser or execution context.";
-      setCameraStatus("unsupported");
-      setErrorMessage(msg);
-      onCameraError?.(msg);
+    const videoEl = videoRef.current;
+    if (!videoEl) {
       return;
     }
 
-    setCameraStatus("requesting");
-    setErrorMessage(null);
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false,
-      });
-
-      cleanupMediaResources();
-
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
+    const activeStream = cameraStore.getActiveStream();
+    if (camera.status === "streaming" && activeStream) {
+      if (videoEl.srcObject !== activeStream) {
+        videoEl.srcObject = activeStream;
       }
+    } else if (videoEl.srcObject !== null) {
+      videoEl.srcObject = null;
+    }
 
-      if (supportsPeerConnection) {
-        const connection = new RTCPeerConnection();
-        for (const track of stream.getTracks()) {
-          connection.addTrack(track, stream);
-        }
-        peerConnectionRef.current = connection;
-        setWebrtcStatus("local-ready");
-      } else {
-        setWebrtcStatus("not-supported");
+    return () => {
+      if (videoEl) {
+        videoEl.srcObject = null;
       }
+    };
+  }, [camera.status, camera.hasActiveStream]);
 
-      setCameraStatus("streaming");
+  async function handleStartCamera(): Promise<void> {
+    const started = await cameraStore.startCamera();
+    if (started) {
       onCameraStarted?.();
-    } catch (error) {
-      if (error instanceof DOMException) {
-        if (
-          error.name === "NotAllowedError" ||
-          error.name === "SecurityError"
-        ) {
-          const msg =
-            "Camera permission was denied. Allow camera access and retry. Monitoring was not started.";
-          setCameraStatus("denied");
-          setErrorMessage(msg);
-          onCameraError?.(msg);
-          return;
-        }
-
-        if (error.name === "NotFoundError") {
-          const msg =
-            "No camera device is available. Connect a camera and retry.";
-          setCameraStatus("error");
-          setErrorMessage(msg);
-          onCameraError?.(msg);
-          return;
-        }
-
-        if (error.name === "NotReadableError") {
-          const msg = "Camera is currently in use by another application.";
-          setCameraStatus("error");
-          setErrorMessage(msg);
-          onCameraError?.(msg);
-          return;
-        }
+    } else {
+      const latestError = cameraStore.getSnapshot().errorMessage;
+      if (latestError) {
+        onCameraError?.(latestError);
       }
-
-      const fallbackMsg =
-        "Unable to start camera preview due to a device error.";
-      setCameraStatus("error");
-      setErrorMessage(fallbackMsg);
-      onCameraError?.(fallbackMsg);
     }
   }
 
-  function stopCamera(): void {
-    cleanupMediaResources();
-    setWebrtcStatus("not-started");
-    setCameraStatus("stopped");
+  function handleStopCamera(): void {
+    cameraStore.stopCamera();
     onCameraStopped?.();
   }
 
-  const isStreaming = cameraStatus === "streaming";
-  const statusDisplay = getCameraStatusDisplay(cameraStatus);
+  const isStreaming = camera.status === "streaming";
+  const isPausedForBreak = camera.status === "paused_for_break";
+  const statusDisplay = getCameraStatusDisplay(camera.status);
 
   return (
-    <section className="fm-card flex h-full flex-col justify-between p-5">
+    <section className="fm-panel-camera flex h-full flex-col justify-between p-5">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -262,8 +179,8 @@ export function CameraMonitor({
               Camera Monitor
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {isDemoMode
-                ? "Switch camera on to start the local demo simulation · Frames stay on your device"
+              {isPreviewMode
+                ? "Switch camera on to begin monitoring · Frames stay local on your device"
                 : "On-device camera preview · Frames never leave your browser"}
             </p>
           </div>
@@ -277,7 +194,7 @@ export function CameraMonitor({
           </span>
         </div>
 
-        <div className="relative mt-4 overflow-hidden rounded-xl border border-white/[0.08] bg-[#070b13]">
+        <div className="relative mt-4 overflow-hidden rounded-xl border border-indigo-300/15 bg-[#0a1226]">
           <video
             ref={videoRef}
             autoPlay
@@ -287,8 +204,8 @@ export function CameraMonitor({
           />
 
           {!isStreaming ? (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#070b13]/92 px-4 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-slate-400">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#0a1226]/92 px-4 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-300/15 bg-indigo-500/10 text-slate-300">
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -316,7 +233,7 @@ export function CameraMonitor({
               <p className="mt-2.5 text-xs font-medium text-slate-200">
                 {statusDisplay.overlayTitle}
               </p>
-              <p className="mt-1 max-w-xs text-[11px] leading-4 text-slate-500">
+              <p className="mt-1 max-w-xs text-[11px] leading-4 text-slate-400">
                 {statusDisplay.overlayDetail}
               </p>
             </div>
@@ -327,32 +244,34 @@ export function CameraMonitor({
           <button
             type="button"
             onClick={() => {
-              void startCamera();
+              void handleStartCamera();
             }}
-            disabled={cameraStatus === "requesting" || isStreaming}
+            disabled={
+              camera.status === "requesting" || isStreaming || isPausedForBreak
+            }
             className="fm-btn-primary rounded-xl px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {cameraStatus === "requesting"
+            {camera.status === "requesting"
               ? "Requesting permission..."
-              : isDemoMode
-                ? "Start Camera & Demo"
+              : isPausedForBreak
+                ? "Paused for Break"
                 : "Start Camera"}
           </button>
 
           <button
             type="button"
-            onClick={stopCamera}
-            disabled={!isStreaming}
-            className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={handleStopCamera}
+            disabled={!isStreaming && !isPausedForBreak}
+            className="rounded-xl border border-indigo-300/20 bg-indigo-500/10 px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isDemoMode ? "Stop Camera & Save Session" : "Stop Camera"}
+            {isPreviewMode ? "Stop & Save Session" : "Stop Camera"}
           </button>
         </div>
       </div>
 
       <div className="mt-4 space-y-3">
         <dl className="grid grid-cols-2 gap-3 text-sm">
-          <div className="rounded-xl border border-white/[0.07] bg-background/70 px-3.5 py-2.5">
+          <div className="fm-inset px-3.5 py-2.5">
             <dt className="text-xs text-slate-400">Preview State</dt>
             <dd className="mt-0.5 text-xs font-semibold text-slate-100">
               {statusDisplay.label}
@@ -360,26 +279,26 @@ export function CameraMonitor({
           </div>
 
           <div
-            className="rounded-xl border border-white/[0.07] bg-background/70 px-3.5 py-2.5"
+            className="fm-inset px-3.5 py-2.5"
             title="Local RTCPeerConnection track preparation only. Remote WebRTC media streaming is pending Member 2 signaling."
           >
             <dt className="text-xs text-slate-400">Local WebRTC Prep</dt>
             <dd className="mt-0.5 text-xs font-semibold text-slate-100">
-              {webrtcStatus === "local-ready"
-                ? "Local tracks ready (no remote stream)"
-                : webrtcStatus === "not-supported"
+              {camera.webrtcStatus === "local-ready"
+                ? "Local tracks ready"
+                : camera.webrtcStatus === "not-supported"
                   ? "Not supported"
                   : "Not started"}
             </dd>
           </div>
         </dl>
 
-        {errorMessage ? (
+        {camera.errorMessage ? (
           <p
             role="alert"
             className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3.5 py-2.5 text-xs leading-5 text-rose-200"
           >
-            {errorMessage}
+            {camera.errorMessage}
           </p>
         ) : null}
 

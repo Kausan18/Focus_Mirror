@@ -133,7 +133,7 @@ export function PreferencesSettingsView() {
       setDraftBreakPrefs(null);
     }
     setNotice(
-      "Preferences saved locally in this browser and applied to the Demo Simulation. Backend persistence awaits GET/PUT /api/preferences.",
+      "Preferences saved locally in this browser and applied to Preview Mode. Backend persistence awaits GET/PUT /api/preferences.",
     );
   }
 

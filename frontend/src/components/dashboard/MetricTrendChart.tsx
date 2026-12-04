@@ -84,18 +84,18 @@ export function MetricTrendChart({
             </p>
           ) : null}
         </div>
-        <p className="rounded-lg border border-indigo-300/15 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-sm font-semibold tabular-nums text-white">
+        <p className="rounded-lg border border-violet-300/20 bg-violet-500/15 px-2.5 py-0.5 font-mono text-sm font-semibold tabular-nums text-white">
           {activeValue !== null ? formatPercentage(activeValue) : "—"}
         </p>
       </div>
 
       {points.length === 0 ? (
-        <div className="flex h-36 w-full items-center justify-center rounded-xl border border-dashed border-indigo-300/20 bg-[#0a142a] px-4 text-center text-xs text-slate-400">
+        <div className="flex h-36 w-full items-center justify-center rounded-xl border border-dashed border-violet-300/20 bg-[#0b0c1a] px-4 text-center text-xs text-slate-400">
           No samples yet · Waiting for active session data
         </div>
       ) : (
         <>
-          <div className="relative h-36 w-full rounded-xl border border-indigo-300/15 bg-[#0a142a] px-2.5 py-2.5">
+          <div className="relative h-36 w-full rounded-xl border border-violet-300/15 bg-[#0b0c1a] px-2.5 py-2.5">
             <div className="pointer-events-none absolute inset-y-2.5 left-2 flex flex-col justify-between font-mono text-[9px] text-slate-500">
               <span>100%</span>
               <span>50%</span>
@@ -112,8 +112,8 @@ export function MetricTrendChart({
             >
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.34" />
-                  <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.44" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity="0.03" />
                 </linearGradient>
               </defs>
 
@@ -122,7 +122,7 @@ export function MetricTrendChart({
                 y1="25"
                 x2="100"
                 y2="25"
-                stroke="rgba(148,184,255,0.18)"
+                stroke="rgba(216,180,254,0.2)"
                 strokeDasharray="2 3"
                 strokeWidth="0.8"
               />
@@ -131,7 +131,7 @@ export function MetricTrendChart({
                 y1="50"
                 x2="100"
                 y2="50"
-                stroke="rgba(148,184,255,0.18)"
+                stroke="rgba(216,180,254,0.2)"
                 strokeDasharray="2 3"
                 strokeWidth="0.8"
               />
@@ -140,7 +140,7 @@ export function MetricTrendChart({
                 y1="75"
                 x2="100"
                 y2="75"
-                stroke="rgba(148,184,255,0.18)"
+                stroke="rgba(216,180,254,0.2)"
                 strokeDasharray="2 3"
                 strokeWidth="0.8"
               />

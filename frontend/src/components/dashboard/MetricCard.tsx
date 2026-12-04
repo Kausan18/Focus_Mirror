@@ -27,50 +27,50 @@ function getBadgeClass(tone: MetricBadgeTone): string {
 
 function getBarColor(key: DashboardMetricKey): string {
   if (key === "attention") {
-    return "bg-gradient-to-r from-sky-400 to-cyan-300";
+    return "bg-gradient-to-r from-teal-400 to-cyan-300";
   }
 
   if (key === "fatigue") {
-    return "bg-gradient-to-r from-amber-400 to-yellow-300";
+    return "bg-gradient-to-r from-violet-400 to-fuchsia-300";
   }
 
   if (key === "distraction") {
-    return "bg-gradient-to-r from-rose-400 to-pink-300";
+    return "bg-gradient-to-r from-rose-400 to-amber-300";
   }
 
-  return "bg-gradient-to-r from-teal-400 to-emerald-300";
+  return "bg-gradient-to-r from-indigo-400 to-sky-300";
 }
 
 function getSurfaceClass(key: DashboardMetricKey): string {
   if (key === "attention") {
-    return "fm-metric-sky";
+    return "fm-metric-attention";
   }
 
   if (key === "fatigue") {
-    return "fm-metric-amber";
+    return "fm-metric-fatigue";
   }
 
   if (key === "distraction") {
-    return "fm-metric-rose";
+    return "fm-metric-distraction";
   }
 
-  return "fm-metric-teal";
+  return "fm-metric-load";
 }
 
 function getValueColor(key: DashboardMetricKey): string {
   if (key === "attention") {
-    return "text-sky-200";
+    return "text-teal-200";
   }
 
   if (key === "fatigue") {
-    return "text-amber-200";
+    return "text-violet-200";
   }
 
   if (key === "distraction") {
     return "text-rose-200";
   }
 
-  return "text-teal-200";
+  return "text-indigo-200";
 }
 
 function getTrendColor(trendLabel: DashboardMetric["trendLabel"]): string {

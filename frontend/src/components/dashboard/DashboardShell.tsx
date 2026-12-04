@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuthState } from "@/hooks/useAuthState";
 import {
   resolveDashboardMode,
   useDashboardRealtime,
 } from "@/hooks/useDashboardRealtime";
+import { cameraStore } from "@/lib/camera/cameraStore";
 import {
   focusSimulation,
   type SimulationTimingProfile,
@@ -30,17 +31,33 @@ import { SessionOverview } from "./SessionOverview";
 import { StreamEventFeed } from "./StreamEventFeed";
 
 const CHART_COLORS = [
-  "text-sky-400",
-  "text-amber-400",
+  "text-teal-400",
+  "text-violet-400",
   "text-rose-400",
-  "text-emerald-400",
+  "text-indigo-400",
 ] as const;
 
 const EMPTY_METRIC_CARDS = [
-  { label: "Attention", description: "Sustained engagement with your current task" },
-  { label: "Fatigue", description: "Mental tiredness and visual strain buildup" },
-  { label: "Distraction", description: "Brief attention drift and off-task shifts" },
-  { label: "Cognitive Load", description: "Estimated working-memory effort for this task" },
+  {
+    label: "Attention",
+    description: "Sustained engagement with your current task",
+    surfaceClass: "fm-metric-attention",
+  },
+  {
+    label: "Fatigue",
+    description: "Mental tiredness and visual strain buildup",
+    surfaceClass: "fm-metric-fatigue",
+  },
+  {
+    label: "Distraction",
+    description: "Brief attention drift and off-task shifts",
+    surfaceClass: "fm-metric-distraction",
+  },
+  {
+    label: "Cognitive Load",
+    description: "Estimated working-memory effort for this task",
+    surfaceClass: "fm-metric-load",
+  },
 ] as const;
 
 type DashboardShellProps = {
@@ -90,9 +107,14 @@ export function DashboardShell({
     enabled: mode === "live" && auth.status === "authenticated",
   });
 
+  const [isResumingBreak, setIsResumingBreak] = useState(false);
+
   const handleCameraStarted = useCallback(() => {
     if (mode === "mock") {
-      focusSimulation.startMonitoring();
+      const currentStatus = focusSimulation.getSnapshot().status;
+      if (currentStatus === "idle" || currentStatus === "ended") {
+        focusSimulation.startMonitoring();
+      }
     }
   }, [mode]);
 
@@ -115,13 +137,24 @@ export function DashboardShell({
 
   const handleDemoRespond = useCallback(
     (response: InterventionResponseValue) => {
+      if (response === "ACCEPTED") {
+        cameraStore.pauseForBreak();
+      }
       focusSimulation.respondToBreak(response);
     },
     [],
   );
 
-  const handleResumeFromBreak = useCallback(() => {
-    focusSimulation.resumeFromBreak();
+  const handleResumeFromBreak = useCallback(async () => {
+    setIsResumingBreak(true);
+    try {
+      const restarted = await cameraStore.startCamera();
+      if (restarted) {
+        focusSimulation.resumeFromBreak();
+      }
+    } finally {
+      setIsResumingBreak(false);
+    }
   }, []);
 
   const handleDismissAlert = useCallback(
@@ -251,7 +284,7 @@ export function DashboardShell({
           <p className="mt-2 text-sm text-slate-400">
             {isCheckingLiveAuth
               ? "Inspecting browser storage for an active FocusMirror JWT."
-              : "Live WebSocket streaming requires a locally stored JWT. Public Demo Simulation remains available without signing in."}
+              : "Live WebSocket streaming requires a locally stored JWT. Preview Mode remains available without signing in."}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -261,10 +294,10 @@ export function DashboardShell({
               Go to Sign in
             </Link>
             <Link
-              href="/dashboard?mode=mock"
+              href="/dashboard"
               className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/[0.08]"
             >
-              Open Demo Simulation
+              Open Preview Mode
             </Link>
           </div>
         </section>
@@ -291,23 +324,21 @@ export function DashboardShell({
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                     mode === "mock"
-                      ? "border-amber-400/35 bg-amber-400/15 text-amber-200"
-                      : "border-sky-400/35 bg-sky-400/15 text-sky-200"
+                      ? "border-violet-400/35 bg-violet-500/15 text-violet-200"
+                      : "border-teal-400/35 bg-teal-400/15 text-teal-200"
                   }`}
                 >
-                  {mode === "mock"
-                    ? "Demo Simulation – Mock Data"
-                    : "Live Session – Backend WebSocket"}
+                  {mode === "mock" ? "Preview Mode" : "Live Session"}
                 </span>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                 {mode === "mock"
-                  ? "Interactive Monitoring Demo"
+                  ? "Focus Session Command Center"
                   : "Live Focus Session"}
               </h1>
               <p className="max-w-2xl text-sm text-slate-300/85">
                 {mode === "mock"
-                  ? "Simulated cognitive monitoring driven by your local browser camera. All metrics and break alerts below are mock data—not AI predictions."
+                  ? "Local preview monitoring driven by your browser camera. Metrics and break cues are simulated locally."
                   : "Real-time cognitive telemetry and break recommendations streamed over your authenticated session WebSocket."}
               </p>
             </div>
@@ -382,26 +413,26 @@ export function DashboardShell({
               : EMPTY_METRIC_CARDS.map((card) => (
                   <article
                     key={card.label}
-                    className="rounded-2xl border border-white/[0.07] bg-surface/75 p-5"
+                    className={`${card.surfaceClass} p-5`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-slate-200">
+                        <p className="text-sm font-semibold text-white">
                           {card.label}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-300/75">
                           {card.description}
                         </p>
                       </div>
-                      <span className="rounded-full border border-white/[0.08] bg-background px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                      <span className="rounded-full border border-white/[0.12] bg-black/25 px-2 py-0.5 text-[10px] font-medium text-slate-300">
                         Inactive
                       </span>
                     </div>
-                    <p className="mt-4 font-mono text-2xl font-semibold text-slate-600">
+                    <p className="mt-4 font-mono text-2xl font-semibold text-slate-400/70">
                       —
                     </p>
-                    <div className="mt-3 h-1.5 w-full rounded-full bg-white/[0.05]" />
-                    <p className="mt-2.5 text-[11px] text-slate-500">
+                    <div className="mt-3 h-1.5 w-full rounded-full bg-white/[0.08]" />
+                    <p className="mt-2.5 text-[11px] text-slate-300/70">
                       {mode === "mock"
                         ? "Turn on camera to start"
                         : "Waiting for live data"}
@@ -412,7 +443,7 @@ export function DashboardShell({
 
           <div id="monitor" className="grid items-stretch gap-5 xl:grid-cols-2">
             <CameraMonitor
-              isDemoMode={mode === "mock"}
+              isPreviewMode={mode === "mock"}
               onCameraStarted={handleCameraStarted}
               onCameraStopped={handleCameraStopped}
             />
@@ -427,6 +458,10 @@ export function DashboardShell({
               activeBreakActivity={
                 mode === "mock" ? simulation.activeBreakActivity : null
               }
+              breakElapsedSeconds={
+                mode === "mock" ? simulation.breakElapsedSeconds : 0
+              }
+              isResumingBreak={isResumingBreak}
               responseState={
                 mode === "mock"
                   ? demoResponseState
@@ -457,10 +492,7 @@ export function DashboardShell({
             }
           />
 
-          <section
-            id="trends"
-            className="space-y-4 rounded-2xl border border-white/[0.08] bg-surface p-5 shadow-[0_14px_32px_rgba(2,6,23,0.3)]"
-          >
+          <section id="trends" className="fm-card space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-white">
@@ -468,7 +500,7 @@ export function DashboardShell({
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
                   {mode === "mock"
-                    ? "Simulated session trajectory (Demo Simulation – Mock Data). Hover any point to inspect values."
+                    ? "Session cognitive trajectory in Preview Mode. Hover any point to inspect values."
                     : "Live rolling timeline from incoming STATE_UPDATE WebSocket events."}
                 </p>
               </div>

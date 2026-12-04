@@ -14,7 +14,6 @@ import {
   MOCK_INTERVENTION,
   MOCK_LIVE_STATES,
   MOCK_STATE_UPDATES,
-  MOCKS_ENABLED,
 } from "@/mocks";
 import {
   SessionSocketClient,
@@ -649,13 +648,13 @@ export function useDashboardRealtime({
 }
 
 export function resolveDashboardMode(rawMode: string | null): DashboardMode {
-  if (rawMode === "mock") {
-    return "mock";
-  }
-
   if (rawMode === "live") {
     return "live";
   }
 
-  return MOCKS_ENABLED ? "mock" : "live";
+  if (rawMode === "mock") {
+    return "mock";
+  }
+
+  return "mock";
 }

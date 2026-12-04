@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FocusMirror Frontend
 
-## Getting Started
+Next.js (`16.4.6`) + React (`19.3.0`) + TypeScript + Tailwind CSS (`4.3.3`) web application for FocusMirror's real-time attention monitoring and cognitive-load management platform.
 
-First, run the development server:
+## Quick Start
 
 ```bash
+cp .env.local.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Key Routes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `/` — Product landing page
+- `/dashboard` — Focus Session Command Center (defaults to public **Preview Mode** backed by the local `focusSimulation.ts` engine and persistent `cameraStore.ts`)
+- `/dashboard?mode=live&sessionId=<id>` — Auth-guarded **Live Session** WebSocket mode (requires a locally stored JWT from `/login`)
+- `/history`, `/analytics`, `/settings/profile`, `/settings/preferences`, `/settings/privacy` — Session history, focus analytics, and settings views (currently local/preview state pending backend endpoints)
+- `/login`, `/register` — Account authentication forms wired to `POST /api/auth/login` and `POST /api/auth/register`
 
-## Learn More
+## Verification Commands
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm test           # Run 17 unit tests via node:test (requires Node 24+)
+npm run lint       # Run ESLint
+npx tsc --noEmit   # Run strict TypeScript check
+npm run build      # Run Next.js Turbopack production build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Documentation
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- [`docs/FRONTEND_STATUS.md`](../docs/FRONTEND_STATUS.md) — Complete current frontend status, simulation & camera architecture, API/WebSocket matrix, and pending backend/WebRTC dependencies
+- [`docs/FRONTEND_HANDOFF.md`](../docs/FRONTEND_HANDOFF.md) — Team handoff guide for backend (Member 1), DL/CV WebRTC (Member 2), and analytics (Member 4) integration
+- [`docs/FRONTEND_IMPLEMENTATION.md`](../docs/FRONTEND_IMPLEMENTATION.md) — Technical file structure and contract reference
+- [`docs/Build_Log.md`](../docs/Build_Log.md) — Authoritative backend REST and WebSocket contract reference
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> **Note:** Preview Mode uses simulated client-side metrics (`src/lib/simulation/focusSimulation.ts`) and local camera preview (`src/lib/camera/cameraStore.ts`). Remote WebRTC signaling (SDP/ICE exchange), live AI cognitive inference, and end-to-end backend verification remain pending integration.

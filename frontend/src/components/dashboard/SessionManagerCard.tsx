@@ -117,13 +117,13 @@ export function SessionManagerCard({
           </div>
           <p className="mt-1 text-xs text-slate-400">
             {isRunning
-              ? "Demo monitoring is synchronized with your active local camera preview. Stop the camera to end and save this session."
-              : "Choose a focus mode below, then switch on the Camera Monitor to begin the local demo simulation."}
+              ? "Monitoring is synchronized with your active local camera preview. Stop the camera to end and save this session."
+              : "Choose a focus mode below, then switch on the Camera Monitor to begin monitoring."}
           </p>
         </div>
 
-        <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
-          Demo Simulation – Mock Data
+        <span className="rounded-full border border-violet-400/25 bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
+          Preview Mode
         </span>
       </div>
 
@@ -184,8 +184,8 @@ export function SessionManagerCard({
                 title={meta.description}
                 className={`rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
                   isSelected
-                    ? "border-sky-400/50 bg-sky-400/15 text-white"
-                    : "border-white/[0.08] bg-background/70 text-slate-300 hover:border-white/[0.16] hover:text-white"
+                    ? "border-violet-300/60 bg-gradient-to-br from-violet-600/40 via-fuchsia-500/20 to-teal-500/25 text-white shadow-[0_6px_20px_rgba(139,92,246,0.22)]"
+                    : "border-violet-300/12 bg-background/70 text-slate-300 hover:border-violet-300/30 hover:text-white"
                 }`}
               >
                 <p className="text-xs font-semibold">{meta.label}</p>

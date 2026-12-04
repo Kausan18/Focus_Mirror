@@ -2,7 +2,7 @@
 
 > **Owner:** Member 3 (Frontend, WebRTC & User Experience)
 > **Authoritative Backend Contract Reference:** [`docs/Build_Log.md`](./Build_Log.md)
-> **Source of Truth for This Document:** The actual current `frontend/` source code (supersedes earlier snapshots in `docs/FRONTEND_IMPLEMENTATION.md` and `docs/FRONTEND_HANDOFF.md`, which predate the dedicated `focusSimulation.ts` engine and the deep-navy UI transformation).
+> **Source of Truth for This Document:** The actual current `frontend/` source code (reflecting the Aurora dark UI transformation, persistent `cameraStore.ts`, clean `/dashboard` Preview Mode routing, and 3-minute snooze behaviour).
 
 ---
 
@@ -36,7 +36,7 @@ Verified directly from `frontend/package.json` and the local runtime:
 | Framework | `next` | `16.4.6` | App Router, Turbopack builds, hybrid static/dynamic routing (`cacheComponents: true`, `partialPrefetching: true` in `next.config.ts`). |
 | UI Runtime | `react`, `react-dom` | `19.3.0` | Component UI with `useSyncExternalStore` for hydration-safe browser state (local JWT, camera capability, simulation store). |
 | Language | `typescript` | `^5` | Strict static typing (`strict: true`, `noEmit: true`, `allowImportingTsExtensions: true`, `@/*` → `./src/*`). |
-| Styling | `tailwindcss`, `@tailwindcss/turbopack` | `4.3.3` | Utility-first styling paired with custom deep-navy CSS design tokens and surface primitives in `src/app/globals.css`. |
+| Styling | `tailwindcss`, `@tailwindcss/turbopack` | `4.3.3` | Utility-first styling paired with Aurora-inspired dark CSS design tokens and translucent surface primitives in `src/app/globals.css`. |
 | Linting | `eslint`, `eslint-config-next` | `^9` / `16.4.6` | Flat config (`eslint.config.mjs`) with Next.js `core-web-vitals` and `typescript` rules. |
 | Automated Testing | Node.js built-in `node:test` | Node `v24.7.0` | Native TypeScript unit tests (`npm test`) with zero third-party test-runner dependencies. |
 | Package Manager | `npm` | `11.5.1` | Manages `package-lock.json` and workspace scripts. |
@@ -60,7 +60,7 @@ frontend/
 ├── tsconfig.json                       # Strict TypeScript compiler config
 └── src/
     ├── app/                            # Next.js App Router pages, root layout & global CSS
-    │   ├── globals.css                 # Deep-navy/indigo palette, surface tiers & button primitives
+    │   ├── globals.css                 # Aurora dark palette, glassmorphic surfaces & metric tokens
     │   ├── layout.tsx                  # Root HTML shell + sticky AppHeader
     │   ├── page.tsx                    # Landing page (/)
     │   ├── login/page.tsx              # Sign-in route (/login?reason=&redirect=)
@@ -84,6 +84,7 @@ frontend/
     │   └── useDashboardRealtime.ts     # Live WebSocket reducer, mode resolver & intervention sender
     ├── lib/
     │   ├── auth/jwt.ts                 # JWT regex finder, local exp inspection & localStorage helpers
+    │   ├── camera/cameraStore.ts       # Persistent MediaStream & local RTCPeerConnection singleton store
     │   ├── session/demoSession.ts      # SessionMode display metadata & pure session state reducer
     │   └── simulation/focusSimulation.ts # Dedicated frontend-only mock monitoring simulation engine
     ├── mocks/
@@ -102,7 +103,7 @@ frontend/
         ├── auth.test.ts                # JWT validation, local exp inspection & storage tests
         ├── websocket.test.ts           # WS URL, frame guards, backoff & intervention send tests
         ├── sessionAndDashboard.test.ts # Session state machine & dashboard selector tests
-        └── simulation.test.ts          # 5-minute demo flow, break rotation, recovery & history tests
+        └── simulation.test.ts          # 5-minute demo flow, break rotation, 3-minute snooze, recovery & history tests
 ```
 
 ---
@@ -111,10 +112,10 @@ frontend/
 
 | Route | Rendering | Purpose | Important Components | Implemented Functionality | Data Source | Remaining Limitations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `/` | Static (`○`) | Product overview & entry point | `Home` (`app/page.tsx`) | Hero banner, 3-step workflow overview, 2×2 capability cards, CTAs to Demo, Live, and Register | Static copy | None |
+| `/` | Static (`○`) | Product overview & entry point | `Home` (`app/page.tsx`) | Hero banner, 3-step workflow overview, 2×2 capability cards, CTAs to Preview (`/dashboard`), Live (`/dashboard?mode=live`), and Register | Static copy | None |
 | `/login` | Dynamic (`ƒ`) | Account sign-in | `AuthShell`, `LoginForm`, `AuthFields` | Email/password validation, `POST /api/auth/login`, JWT extraction & storage, offline alert, redirect/reason notices | Live REST (`POST /api/auth/login`) | Not tested end-to-end against running backend; `UserLogin`/`TokenResponse` schemas pending |
 | `/register` | Static (`○`) | Account registration | `AuthShell`, `RegisterForm`, `AuthFields` | Name/email/password/confirm validation, `POST /api/auth/register`, offline alert, link to `/login` | Live REST (`POST /api/auth/register`) | Not tested end-to-end against running backend; `UserCreate`/`UserResponse` schemas pending |
-| `/dashboard` | Dynamic (`ƒ`) | Focus Session Command Center | `DashboardShell`, `DashboardSidebar`, `ConnectionStatusCard`, `SessionManagerCard`, `MetricCard`, `CameraMonitor`, `InterventionNotification`, `FocusAlertPanel`, `SessionOverview`, `MetricTrendChart`, `StreamEventFeed` | Public Demo Simulation (`?mode=mock`, camera-triggered 5-min flow) & local-JWT-protected Live WebSocket mode (`?mode=live&sessionId=...`) | Demo: `focusSimulation.ts` + `localStorage`; Live: WebSocket | Live session REST start/end/current not wired; requires `?sessionId=` in URL for live mode |
+| `/dashboard` | Dynamic (`ƒ`) | Focus Session Command Center | `DashboardShell`, `DashboardSidebar`, `ConnectionStatusCard`, `SessionManagerCard`, `MetricCard`, `CameraMonitor`, `InterventionNotification`, `FocusAlertPanel`, `SessionOverview`, `MetricTrendChart`, `StreamEventFeed` | Default public **Preview Mode** (`/dashboard`, camera-triggered 5-min simulation) & local-JWT-protected Live WebSocket mode (`/dashboard?mode=live&sessionId=...`) | Preview: `focusSimulation.ts` + `localStorage`; Live: WebSocket | Live session REST start/end/current not wired; requires `?sessionId=` in URL for live mode |
 | `/history` | Static (`○`) | Past session archive | `HistoryView` | Search, mode/status filters, pagination, Attention mini bars, detail inspector with accepted break activities | Local `focusSimulation.history` (completed demos + 10 baseline records) | Not connected to `GET /api/session/history` or `GET /api/session/{id}` |
 | `/analytics` | Static (`○`) | Multi-session cognitive trends | `AnalyticsView`, `MetricTrendChart` | Date-range filter (`7d`, `14d`, `all`), 6 KPI cards, 4 chronological trend charts, per-mode performance breakdown | Local `focusSimulation.history` | Not connected to `/api/focus/*` or `GET /api/session/history` |
 | `/settings/profile` | Static (`○`) | User profile editor | `SettingsShell`, `ProfileSettingsView` | Editable name/email/role/timezone with validation, Save/Cancel, local token status badge | Component React state only | Not connected to `GET /api/auth/me` or `GET/PUT /api/user/profile` (Step 6 stubs) |
@@ -129,10 +130,10 @@ frontend/
 - **Login (`LoginForm.tsx` → `src/services/api/auth.ts`):** Validates email and password, sends `POST /api/auth/login` using static `NEXT_PUBLIC_AUTH_LOGIN_*` field names (`email`, `password`).
 - **JWT Extraction & Storage (`src/lib/auth/jwt.ts`):** Because `Build_Log.md` names `TokenResponse` without documenting the exact token property key, `findJwtInUnknownPayload()` scans top-level string values for a 3-segment JWT (`/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/`), stores it in `window.localStorage` under `focusmirror.jwt`, and dispatches a `focusmirror:auth-change` event.
 - **Hydration-Safe Auth State (`src/hooks/useAuthState.ts`):** Uses `useSyncExternalStore` subscribed to `storage` and `focusmirror:auth-change`. Evaluates local token presence, 3-segment format, and optional numeric `exp` claim (`"checking" | "authenticated" | "expired" | "unauthenticated"`). **Important:** This is strictly client-side inspection—it does **not** verify cryptographic signatures or authenticate with the backend (`GET /api/auth/me` is not yet integrated).
-- **Logout:** **Sign out** in `AppHeader.tsx` calls `auth.logout()` → `clearJwt()`, removing `focusmirror.jwt` from `localStorage` and routing to `/login?reason=signed_out`. No backend logout endpoint exists in `Build_Log.md`.
-- **Protected Live Mode vs Public Demo (`DashboardShell.tsx`):**
-  - `?mode=mock` always opens public **Demo Simulation** without requiring a JWT.
-  - `?mode=live` (and `/dashboard` when `NEXT_PUBLIC_USE_MOCKS !== "true"`, which is the default in `.env.local.example`) requires `auth.status === "authenticated"`. Unauthenticated or locally expired users are redirected to `/login?reason=auth_required|session_expired&redirect=...`.
+- **Logout:** **Sign out** in `AppHeader.tsx` calls `cameraStore.stopCamera()` and `auth.logout()` → `clearJwt()`, releasing any active local camera stream, removing `focusmirror.jwt` from `localStorage`, and routing to `/login?reason=signed_out`. No backend logout endpoint exists in `Build_Log.md`.
+- **Protected Live Mode vs Public Preview Mode (`DashboardShell.tsx`, `resolveDashboardMode`):**
+  - `/dashboard` (clean default URL without `?mode=mock`) opens public **Preview Mode** without requiring a JWT. Legacy `?mode=mock` URLs remain supported.
+  - `/dashboard?mode=live` (and `/dashboard?mode=live&sessionId=...`) requires `auth.status === "authenticated"`. Unauthenticated or locally expired users are redirected to `/login?reason=auth_required|session_expired&redirect=...`. Refreshing the page preserves the selected mode via the URL.
 - **Offline & HTTP Error Handling (`src/services/api/client.ts`):** Maps `401`, `403`, `409`, `422`, and `5xx` to user-readable `ApiError` messages. Catches `fetch()` network rejections (preserving `AbortError`) and throws `ApiError(0, ..., null, true)` so the auth forms show a clear amber "Backend unavailable" banner instead of raw `"Failed to fetch"`.
 - **End-to-End Status:** Neither `POST /api/auth/register` nor `POST /api/auth/login` has been tested end-to-end against a running backend during frontend development.
 
@@ -144,13 +145,13 @@ All sections live under `frontend/src/components/dashboard/` and are composed by
 
 | Section | Component | What It Displays |
 | --- | --- | --- |
-| Command Banner & Monitoring Summary | `DashboardShell.tsx` | Mode badge (`Demo Simulation – Mock Data` vs `Live Session – Backend WebSocket`), Cognitive State summary, Active Alerts count, and Next Step prompt. |
-| Monitoring Controls Sidebar | `DashboardSidebar.tsx` | Demo / Live mode switcher, on-page section anchors (`#overview`, `#session`, `#monitor`, `#trends`, `#events`), and current monitoring state summary. |
+| Command Banner & Monitoring Summary | `DashboardShell.tsx` | Subtle mode badge (`Preview Mode` vs `Live Session`), Cognitive State summary, Active Alerts count, and Next Step prompt. |
+| Monitoring Controls Sidebar | `DashboardSidebar.tsx` | Preview (`/dashboard`) / Live (`/dashboard?mode=live`) mode switcher, on-page section anchors (`#overview`, `#session`, `#monitor`, `#trends`, `#events`), and current monitoring state summary. |
 | Connection / Source Status | `ConnectionStatusCard.tsx` | Stream or simulation status pill, live **Retry connection** button, and collapsible `Technical details` (Session ID, transport keepalive/backoff, malformed frame count). |
-| Session Management | `SessionManagerCard.tsx` | Focus Mode selector (all 6 `Build_Log.md` modes), `5-min demo` vs `Fast (1m)` cadence switcher (Demo mode), elapsed duration, session ID, and saved-session notice. In Live mode, shows query `sessionId` and pending REST contract note. |
-| Four Cognitive Metric Cards | `MetricCard.tsx` | Attention (sky), Fatigue (amber), Distraction (rose), Cognitive Load (teal): current percentage, plain-English description, status badge (`IMPROVING/DECLINING/STABLE` or `LOW/MODERATE/ELEVATED/HIGH`), trend delta, gradient progress bar, and UTC last-updated timestamp. |
-| Camera Monitor | `CameraMonitor.tsx` | Local `<video>` preview with explicit states (`Camera inactive`, `Requesting permission`, `Camera active`, `Permission denied`, `Camera stopped`, `Camera unavailable`), Start/Stop controls, and Local WebRTC Prep status. |
-| Break & Recovery Coach | `InterventionNotification.tsx` | Active break recommendation (activity name, duration, reason, friendly description) with **Take Break** (`ACCEPTED`), **Snooze** (`SNOOZED`), and **Dismiss** (`DISMISSED`); switches to **Break In Progress** card with **Resume Monitoring** in Demo mode. |
+| Session Management | `SessionManagerCard.tsx` | Focus Mode selector (all 6 `Build_Log.md` modes), `5-min demo` vs `Fast (1m)` cadence switcher (Preview Mode), elapsed duration, session ID, and saved-session notice. In Live mode, shows query `sessionId` and pending REST contract note. |
+| Four Cognitive Metric Cards | `MetricCard.tsx` | Distinct Aurora-tinted surfaces: Attention (turquoise/teal), Fatigue (electric violet/lavender), Distraction (coral/rose), Cognitive Load (electric indigo/cyan): current percentage, plain-English description, status badge (`IMPROVING/DECLINING/STABLE` or `LOW/MODERATE/ELEVATED/HIGH`), trend delta, gradient progress bar, and UTC last-updated timestamp. |
+| Camera Monitor | `CameraMonitor.tsx` | Local `<video>` preview backed by persistent `cameraStore.ts` (survives internal route navigation) with explicit states (`Camera inactive`, `Requesting permission`, `Camera active`, `Permission denied`, `Camera stopped`, `Camera unavailable`), Start/Stop controls, and Local WebRTC Prep status. |
+| Break & Recovery Coach | `InterventionNotification.tsx` | Active break recommendation (activity name, duration, reason, friendly description) with **Take Break** (`ACCEPTED`), **Snooze** (`SNOOZED`), and **Dismiss** (`DISMISSED`); switches to **Break In Progress** card with **Resume Monitoring** in Preview Mode. |
 | Focus Alerts | `FocusAlertPanel.tsx` | Severity-coded (`HIGH`, `MEDIUM`, `LOW`) alerts with readable explanation, safe key-value payload chips, UTC timestamp, and Dismiss button. |
 | Session Overview | `SessionOverview.tsx` | Unified horizontal metrics strip showing Status (`Active`, `On Break`, `Ended`, `Inactive`), Session Duration, Low Attention Window, Samples Recorded, and Last Updated (UTC). |
 | Cognitive Trend Charts | `MetricTrendChart.tsx` | Four inline SVG area+line charts (up to 24 samples) with `0%/50%/100%` scale, dashed reference lines, UTC start/end x-axis labels, and hover tooltips. |
@@ -165,10 +166,11 @@ Implemented entirely in a single self-contained file: **`frontend/src/lib/simula
 > **Disclaimer:** All metrics, focus alerts, and break recommendations in Demo mode are **simulated mock data**. They are **not** AI/ML predictions and do **not** analyze or transmit camera frames.
 
 - **Camera-Triggered Lifecycle:**
-  - `CameraMonitor` invokes `focusSimulation.startMonitoring()` **only after** `navigator.mediaDevices.getUserMedia({ video: true, audio: false })` succeeds. If permission is denied or device startup fails, the simulation does **not** start.
-  - Stopping the camera (or unmounting while streaming) invokes `focusSimulation.stopMonitoring()`, clearing all timers (`elapsedTimer`, `metricTimer`, `snoozeTimer`), finalizing the session averages, and saving the record to `localStorage` (`focusmirror.demo.sessionHistory.v1`, deduplicated by `sessionId`).
+  - `CameraMonitor` invokes `focusSimulation.startMonitoring()` **only after** `cameraStore.startCamera()` (`navigator.mediaDevices.getUserMedia({ video: true, audio: false })`) succeeds. If permission is denied or device startup fails, the simulation does **not** start.
+  - Internal route navigation (e.g., `/dashboard` → `/history` → `/analytics` → `/settings/*` → `/dashboard`) keeps both the camera stream (`cameraStore.ts`) and active monitoring session running seamlessly.
+  - Explicitly stopping the camera (or signing out) invokes `focusSimulation.stopMonitoring()`, clearing all timers (`elapsedTimer`, `metricTimer`, `snoozeTimer`), finalizing the session averages, and saving the record to `localStorage` (`focusmirror.demo.sessionHistory.v1`, deduplicated by `sessionId`).
 - **Timing Profiles:**
-  - **Default (`NORMAL_TIMING_CONFIG` — 5-minute demo):** Metrics update every **25 seconds** (`metricUpdateIntervalMs: 25_000`); first break target is **300 seconds (5 minutes)** of continuous monitoring (`breakTargetMonitoringSeconds: 300`, scaled by reminder frequency: `frequent: 240s`, `normal: 300s`, `relaxed: 360s`); snooze delay is **2 minutes**.
+  - **Default (`NORMAL_TIMING_CONFIG` — 5-minute demo):** Metrics update every **25 seconds** (`metricUpdateIntervalMs: 25_000`); first break target is **300 seconds (5 minutes)** of continuous monitoring (`breakTargetMonitoringSeconds: 300`, scaled by reminder frequency: `frequent: 240s`, `normal: 300s`, `relaxed: 360s`); snooze delay is **3 minutes (`180,000 ms`)**.
   - **Optional Fast Demo (`FAST_DEMO_TIMING_CONFIG`):** Metrics every **10 seconds**, break target **60 seconds**, snooze **25 seconds** (selectable in `SessionManagerCard`, with Normal as default).
 - **Dynamic Correlated Metrics (`computeNextMetrics`):**
   - Starts at a focused mode-specific baseline (e.g., `DEEP_WORK`: Attention `82%`, Fatigue `22%`, Distraction `14%`, Cognitive Load `54%`, `Low Attention Window: 0s`).
@@ -186,23 +188,24 @@ Implemented entirely in a single self-contained file: **`frontend/src/lib/simula
   5. **Play a Musical Instrument** (`10 minutes`, `NOTIFICATION`)
   - Rotates across enabled activities from Break Preferences (`localStorage` key `focusmirror.demo.breakPreferences.v1`) without repeating consecutively when 2+ activities are enabled.
 - **Break Responses & Recovery:**
-  - **Take Break (`ACCEPTED`):** Pauses `elapsedSeconds` and `metricTimer`, enters `on_break` state, records the accepted activity name, and displays **Resume Monitoring**.
-  - **Resume Monitoring:** Resets break timer, sets `recoveryTicksRemaining = 4`, immediately applies one recovery tick (`Attention +8–9%`, `Fatigue -7.5%`, `Distraction -4.5%`, `IMPROVING`), and resumes monitoring.
-  - **Dismiss (`DISMISSED`):** Clears recommendation and resets continuous break timer.
-  - **Snooze (`SNOOZED`):** Clears recommendation and re-triggers after `snoozeDelayMs` if still monitoring.
+  - **Take Break (`ACCEPTED`):** Pauses `elapsedSeconds` and `metricTimer`, enters `on_break` state while preserving the active `sessionId`, releases/turns off the camera via `cameraStore.stopCamera()`, records the accepted activity name, and displays **Resume Monitoring**.
+  - **Resume Monitoring:** Restarts the camera via `cameraStore.startCamera()`, resets the break timer, sets `recoveryTicksRemaining = 4`, immediately applies one recovery tick (`Attention +8–9%`, `Fatigue -7.5%`, `Distraction -4.5%`, `IMPROVING`), and continues the exact same session.
+  - **Snooze (`SNOOZED`):** Closes the current suggestion while keeping the camera, monitoring, and session active; clears any previously scheduled `snoozeTimer` (preventing duplicate timers) and re-triggers the exact same suggestion after **3 minutes (`180,000 ms`)** if monitoring continues.
+  - **Dismiss (`DISMISSED`):** Closes the suggestion and resets the continuous break timer without stopping monitoring or the camera.
 
 ---
 
 ## 8. Camera and WebRTC Implementation
 
-Implemented in `frontend/src/components/dashboard/CameraMonitor.tsx`.
+Implemented in `frontend/src/lib/camera/cameraStore.ts` and `frontend/src/components/dashboard/CameraMonitor.tsx`.
 
 ### Implemented
+- **Persistent camera store (`cameraStore.ts`):** Singleton store subscribed via `useSyncExternalStore` that owns the active `MediaStream` and local `RTCPeerConnection` outside React component lifecycle, keeping the camera active across internal route navigation (`/dashboard` ↔ `/history` ↔ `/analytics` ↔ `/settings/*`) and reattaching the stream to `<video>` when returning to `/dashboard`.
 - **Hydration-safe capability check:** `useSyncExternalStore` checks `navigator.mediaDevices?.getUserMedia` without SSR mismatch or `suppressHydrationWarning`.
 - **Local camera preview:** Calls `navigator.mediaDevices.getUserMedia({ video: true, audio: false })` and binds the `MediaStream` to `<video ref={videoRef} autoPlay muted playsInline />`.
 - **Permission & error handling:** Distinguishes `NotAllowedError` / `SecurityError` (`denied`), `NotFoundError`, `NotReadableError`, unsupported browser contexts, and generic errors.
 - **Local `RTCPeerConnection` track prep:** When `RTCPeerConnection` is available, creates a local `RTCPeerConnection`, attaches all stream tracks via `connection.addTrack(track, stream)`, and reports `"Local tracks ready (no remote stream)"`.
-- **Cleanup:** Stops every `MediaStreamTrack`, clears `videoRef.current.srcObject`, and closes `peerConnectionRef.current` on Stop Camera, restart, and unmount.
+- **Explicit cleanup:** Stops every `MediaStreamTrack`, clears the `<video>` `srcObject`, and closes the local `RTCPeerConnection` when the user clicks **Stop Camera**, clicks **Take Break** (restarted on **Resume Monitoring**), or signs out (`AppHeader.tsx`). Unmounting `CameraMonitor` during internal navigation only detaches the `<video>` element without stopping the camera.
 
 ### Not Yet Implemented (Pending Member 2 Coordination)
 - **SDP Offer / Answer Exchange:** Not implemented (`createOffer`, `setLocalDescription`, `setRemoteDescription` absent).
@@ -302,15 +305,15 @@ Implemented in `frontend/src/services/ws/sessionSocketClient.ts`, typed in `src/
 
 ## 13. UI/UX and Design Implementation
 
-Reflects the latest completed deep-navy/indigo visual transformation in `frontend/src/app/globals.css` and all page/component views:
-- **Color Palette & Depth:** Layered midnight-navy gradient canvas (`#0f1b38` → `#0b142a` → `#091124`) with top-left indigo and top-right cyan ambient lighting; distinct elevation primitives (`.fm-hero-panel`, `.fm-card`, `.fm-card-soft`, `.fm-inset`) with cool blue-tinted borders (`rgba(148, 184, 255, 0.14)`).
-- **Coordinated Semantic Accents:** Electric cyan/sky (Attention & `.fm-btn-primary` CTAs), amber (Fatigue & warnings), coral/rose (Distraction & critical alerts), teal/emerald (Cognitive Load & healthy/recovery states), and indigo (active navigation & secondary accents).
+Reflects the latest completed **Aurora-inspired dark theme** transformation in `frontend/src/app/globals.css` and all page/component views:
+- **Color Palette & Depth:** Deep midnight-charcoal and plum foundation (`#090714` → `#120b26`) layered with multi-point Aurora radial glows (electric violet, emerald/turquoise teal, royal indigo, fuchsia, and subtle rose); translucent glassmorphic elevation primitives (`.fm-hero-panel`, `.fm-card`, `.fm-card-soft`, `.fm-inset`) with `backdrop-filter: blur` and lavender-tinted borders so ambient light breathes behind cards.
+- **Coordinated Semantic Accents:** Distinct per-metric tinted surfaces (`.fm-metric-attention` turquoise/teal, `.fm-metric-fatigue` electric violet/lavender, `.fm-metric-distraction` coral/rose, `.fm-metric-load` electric indigo/cyan), dedicated feature panel gradients (`.fm-panel-camera` emerald-teal, `.fm-panel-coach` violet-plum), turquoise-cyan-lavender `.fm-btn-primary` CTAs, and clean **Preview Mode** labels replacing repetitive mock wording.
 - **Page-Level Polish:**
   - **Landing (`/`):** `.fm-hero-panel` with gradient headline highlight, 3-step workflow strip, and 2×2 capability cards.
   - **Auth (`/login`, `/register`):** `.fm-hero-panel` card, hover/focus input states, `.fm-btn-primary` submit buttons.
-  - **Dashboard (`/dashboard`):** Unified Command Banner + Monitoring Summary Strip, semantic tinted metric cards (`.fm-metric-sky/amber/rose/teal`) with gradient progress bars, taller (`h-36`) deep-navy SVG charts with hover tooltips, balanced equal-height Camera Monitor & Break Coach grid, left-accented Focus Alerts, and divided horizontal Session Overview strip.
-  - **History, Analytics & Settings:** Matching `.fm-hero-panel` headers, semantic Analytics KPI cards, inline Attention progress bars + sticky details panel in History, and rose-tinted destructive deletion panel in Privacy.
-- **Responsive & Accessibility:** `overflow-x: clip`, mobile navigation drawer (`AppHeader`), responsive horizontal table scroll (`overflow-x-auto`), sticky desktop rails (`lg:sticky lg:top-20`), global `:focus-visible` cyan outlines, `role="alert"` / `role="status"` / `role="switch"` / `role="radiogroup"` / `aria-current` attributes, and deterministic UTC timestamps preventing SSR hydration mismatches.
+  - **Dashboard (`/dashboard`):** Unified Command Banner + Monitoring Summary Strip, four distinctly tinted Aurora metric cards (in both active and inactive states) with gradient progress bars, lavender-gridlined SVG trend charts with hover tooltips, balanced equal-height Camera Monitor & Break Coach grid, left-accented Focus Alerts, and divided horizontal Session Overview strip.
+  - **History, Analytics & Settings:** Matching `.fm-hero-panel` headers, translucent `.fm-card` panels, semantic Analytics KPI cards, inline teal Attention progress bars + sticky details panel in History, violet-to-teal active navigation highlights, and rose-tinted destructive deletion panel in Privacy.
+- **Responsive & Accessibility:** `overflow-x: clip`, mobile navigation drawer (`AppHeader`), responsive horizontal table scroll (`overflow-x-auto`), sticky desktop rails (`lg:sticky lg:top-20`), global `:focus-visible` outlines, `role="alert"` / `role="status"` / `role="switch"` / `role="radiogroup"` / `aria-current` attributes, and deterministic UTC timestamps preventing SSR hydration mismatches.
 
 ---
 
@@ -341,7 +344,7 @@ All 8 variables are `NEXT_PUBLIC_*` (inlined into client bundles at build time�
 | `NEXT_PUBLIC_AUTH_REGISTER_NAME_FIELD` | `name` | JSON key name for name on `POST /api/auth/register` (confirm with Member 1). |
 | `NEXT_PUBLIC_AUTH_REGISTER_EMAIL_FIELD` | `email` | JSON key name for email on `POST /api/auth/register` (confirm with Member 1). |
 | `NEXT_PUBLIC_AUTH_REGISTER_PASSWORD_FIELD` | `password` | JSON key name for password on `POST /api/auth/register` (confirm with Member 1). |
-| `NEXT_PUBLIC_USE_MOCKS` | `false` | Defaults `/dashboard` to Demo Simulation only when strictly `"true"`; otherwise defaults to Live Session mode. |
+| `NEXT_PUBLIC_USE_MOCKS` | `false` | Exported as `MOCKS_ENABLED` in `src/mocks/index.ts`. `/dashboard` now defaults cleanly to public Preview Mode without `?mode=mock`; Live Session mode is selected explicitly via `/dashboard?mode=live`. |
 
 ---
 
@@ -351,16 +354,16 @@ Executed personally in `frontend/` during this documentation pass (`Node v24.7.0
 
 | Check | Command | Latest Verified Result |
 | --- | --- | --- |
-| Automated Unit Tests | `npm test` (`node --test src/__tests__/*.test.ts`) | **Passed** — `16/16` tests across `6` suites (`178.2ms`) |
+| Automated Unit Tests | `npm test` (`node --test src/__tests__/*.test.ts`) | **Passed** — `17/17` tests across `6` suites (`174.6ms`) |
 | ESLint | `npm run lint` | **Passed** — exit code `0`, `0` warnings/errors |
 | TypeScript | `npx tsc --noEmit` | **Passed** — exit code `0`, `0` errors |
-| Production Build | `npm run build` (Turbopack) | **Passed** — exit code `0` (`367ms` compile, `894ms` TypeScript, all 10 routes built) |
+| Production Build | `npm run build` (Turbopack) | **Passed** — exit code `0` (`1760ms` compile, `1756ms` TypeScript, all 10 routes built) |
 
 **Automated Test Coverage (`src/__tests__/`):**
 - `auth.test.ts` (4 tests): JWT format validation, payload extraction, local `exp` expiry checks, `localStorage` save/read/clear.
 - `websocket.test.ts` (5 tests): URL encoding, parsing all 7 server message types, malformed frame rejection, exponential backoff cap, `INTERVENTION_RESPONSE` sending & disconnect cleanup.
 - `sessionAndDashboard.test.ts` (2 tests): Demo session reducer transitions & dashboard metric/summary selectors.
-- `simulation.test.ts` (5 tests): 25s / 5-minute default cadence & fast-demo config, 5-activity rotation & disabled-preference enforcement, high-attention alert suppression, full 5-minute decline → consistent alert/break → accept/pause → resume recovery → deduplicated history save.
+- `simulation.test.ts` (6 tests): 25s / 5-minute default cadence, 3-minute (`180,000 ms`) snooze default & fast-demo config, 5-activity rotation & disabled-preference enforcement, high-attention alert suppression, full 5-minute decline → consistent alert/break → accept/pause → resume recovery → deduplicated history save, and timer-mocked 3-minute snooze re-triggering & duplicate-timer prevention.
 
 **Automated vs Manual Testing:** All results above are automated CLI checks. Interactive browser rendering, physical webcam permission prompts, and live backend/WebSocket E2E flows were **not** executed in a headed browser during this CLI verification pass.
 
@@ -376,8 +379,8 @@ Executed personally in `frontend/` during this documentation pass (`Node v24.7.0
 | Dashboard (`/dashboard`) | **Completed** | Full Command Center layout, responsive sidebar, all monitoring panels | Wiring live session start/end & real backend telemetry | Member 1, Member 3 |
 | Mock Simulation (`focusSimulation.ts`) | **Completed (Demo/Mock Only)** | Camera-triggered 5-min demo, 25s metric updates, correlated decline/recovery, local persistence | Intentionally demo-only (separate from live mode) | Member 3 |
 | Cognitive Metrics | **Demo/Mock Only** (Live WS ready) | 4 semantic KPI cards & 4 SVG trend charts wired to simulation (Demo) and `STATE_UPDATE` (Live) | Live backend `STATE_UPDATE` full payload confirmation & E2E test | Member 1, Member 2 |
-| Break Recommendations | **Demo/Mock Only** (Live WS ready) | 5 rotating break activities, Take Break/Snooze/Dismiss, pause & recovery (Demo), WS `INTERVENTION_RESPONSE` (Live) | Live agent `INTERVENTION` E2E verification | Member 1 |
-| Camera Preview | **Completed** | Hydration-safe `getUserMedia`, all 6 status states, `DOMException` handling, cleanup | Interactive physical hardware QA | Member 3 |
+| Break Recommendations | **Demo/Mock Only** (Live WS ready) | 5 rotating break activities, Take Break (pauses & releases camera), Resume (same session), 3-min Snooze (`180,000 ms`), Dismiss, WS `INTERVENTION_RESPONSE` (Live) | Live agent `INTERVENTION` E2E verification | Member 1 |
+| Camera Preview | **Completed** | Hydration-safe `getUserMedia`, persistent `cameraStore.ts` across internal routes, all 6 status states, `DOMException` handling, explicit cleanup | Interactive physical hardware QA | Member 3 |
 | WebRTC (Local Prep) | **Partially Completed** | Local `RTCPeerConnection` creation & `addTrack()` | Remote peer connection lifecycle | Member 2, Member 3 |
 | SDP Exchange | **Not Implemented** | None | `createOffer`/answer & description exchange | Member 2 |
 | ICE Exchange | **Not Implemented** | None | Trickle/gathered ICE candidates & STUN/TURN config | Member 2 |
@@ -390,8 +393,8 @@ Executed personally in `frontend/` during this documentation pass (`Node v24.7.0
 | Profile (`/settings/profile`) | **Demo/Mock Only** | Local-state profile editor with validation & Save/Cancel | Connect `GET /api/auth/me` & `GET/PUT /api/user/profile` (Step 6 stubs) | Member 1 |
 | Privacy (`/settings/privacy`) | **Demo/Mock Only** | Camera/telemetry docs, local toggles, `"DELETE"` confirmation preview | Connect `GET/PUT /api/privacy/settings` & `DELETE /api/privacy/history` (Step 6 stubs) | Member 1 |
 | Backend Integration | **Pending Backend Integration** | `apiRequest()` client + auth calls + WS client ready | Live stack testing & `PendingContract` schema confirmation | Member 1 |
-| UI/UX | **Completed** | Deep-navy/indigo SaaS design system across all 9 routes, responsive & accessible | Optional visual QA tweaks after live data lands | Member 3 |
-| Testing | **Partially Completed** | 16 passing unit tests (`node:test`), ESLint, strict TS, Turbopack build | Browser/DOM E2E tests (e.g., Playwright) once backend is live | Member 3 |
+| UI/UX | **Completed** | Aurora-inspired dark SaaS design system across all 9 routes, Preview Mode labels, responsive & accessible | Optional visual QA tweaks after live data lands | Member 3 |
+| Testing | **Partially Completed** | 17 passing unit tests (`node:test`), ESLint, strict TS, Turbopack build | Browser/DOM E2E tests (e.g., Playwright) once backend is live | Member 3 |
 
 ---
 
@@ -435,4 +438,4 @@ Based on `docs/Build_Log.md` and `docs/FRONTEND_HANDOFF.md`:
 - **Manual `sessionId` in Live mode:** Live WebSocket mode currently requires `?sessionId=<id>` in the URL until session lifecycle REST endpoints are connected.
 - **Demo-only pages:** Session History, Analytics, Profile, Preferences, Privacy, and Demo Simulation operate on local browser state / `localStorage` only.
 - **Local-only camera & WebRTC:** `CameraMonitor` performs local preview and local `RTCPeerConnection` track attachment only; remote signaling, SDP, and ICE are not implemented.
-- **No headed-browser verification in CLI pass:** Automated checks cover unit tests (`16/16`), ESLint, TypeScript, and production build; physical webcam and live browser rendering require manual QA.
+- **No headed-browser verification in CLI pass:** Automated checks cover unit tests (`17/17`), ESLint, TypeScript, and production build; physical webcam and live browser rendering require manual QA.

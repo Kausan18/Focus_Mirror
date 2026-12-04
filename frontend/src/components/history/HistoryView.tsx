@@ -115,8 +115,8 @@ export function HistoryView() {
             Session History
           </h1>
           <p className="max-w-2xl text-sm text-slate-400">
-            Review past focus blocks and any locally completed Demo Simulation
-            sessions. Showing local demo records until{" "}
+            Review past focus blocks and locally completed Preview Mode
+            sessions. Showing local records until{" "}
             <code className="font-mono text-xs text-slate-300">
               GET /api/session/history
             </code>{" "}
@@ -289,12 +289,12 @@ export function HistoryView() {
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-semibold tabular-nums text-sky-300">
+                              <span className="font-mono text-xs font-semibold tabular-nums text-teal-300">
                                 {formatPercentage(session.averageAttention)}
                               </span>
                               <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.08] sm:block">
                                 <div
-                                  className="h-full rounded-full bg-sky-400"
+                                  className="h-full rounded-full bg-gradient-to-r from-teal-400 to-cyan-300"
                                   style={{
                                     width: `${Math.round(session.averageAttention * 100)}%`,
                                   }}
@@ -303,7 +303,7 @@ export function HistoryView() {
                             </div>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5">
-                            <span className="font-mono text-xs font-semibold tabular-nums text-amber-300">
+                            <span className="font-mono text-xs font-semibold tabular-nums text-violet-300">
                               {formatPercentage(session.averageFatigue)}
                             </span>
                           </td>

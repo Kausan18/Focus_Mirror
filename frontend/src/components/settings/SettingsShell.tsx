@@ -57,8 +57,8 @@ export function SettingsShell({
                   aria-current={isActive ? "page" : undefined}
                   className={`shrink-0 rounded-xl border px-3 py-2.5 transition ${
                     isActive
-                      ? "border-sky-400/35 bg-sky-400/10 text-white"
-                      : "border-transparent text-slate-300 hover:border-white/[0.08] hover:bg-white/[0.04] hover:text-white"
+                      ? "border-violet-400/40 bg-gradient-to-r from-violet-500/20 to-teal-500/10 text-white"
+                      : "border-transparent text-slate-300 hover:border-violet-300/15 hover:bg-violet-400/[0.06] hover:text-white"
                   }`}
                 >
                   <p className="text-sm font-medium">{item.label}</p>

@@ -11,7 +11,7 @@ const WORKFLOW_STEPS = [
     step: "02",
     title: "Real-Time Cognitive Signals",
     description:
-      "Track Attention, Fatigue, Distraction, and Cognitive Load continuously over authenticated WebSocket streams or local Demo Simulation.",
+      "Track Attention, Fatigue, Distraction, and Cognitive Load continuously over authenticated WebSocket streams or local Preview Mode.",
   },
   {
     step: "03",
@@ -27,7 +27,7 @@ const CAPABILITIES = [
     status: "WebSocket Ready",
     accent: "bg-sky-400",
     detail:
-      "Tracks attention, fatigue, distraction, and cognitive load in real time over authenticated session streams, with an interactive Demo Simulation for offline evaluation.",
+      "Tracks attention, fatigue, distraction, and cognitive load in real time over authenticated session streams, with an interactive Preview Mode for offline evaluation.",
   },
   {
     title: "Actionable Break Coaching",
@@ -77,13 +77,13 @@ export default function Home() {
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
-              href="/dashboard?mode=mock"
+              href="/dashboard"
               className="fm-btn-primary inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm"
             >
               Open Interactive Demo
             </Link>
             <Link
-              href="/dashboard"
+              href="/dashboard?mode=live"
               className="inline-flex items-center justify-center rounded-xl border border-indigo-300/25 bg-indigo-500/15 px-5 py-2.5 text-sm font-medium text-indigo-100 transition hover:border-sky-400/40 hover:bg-indigo-500/25"
             >
               Live Command Center

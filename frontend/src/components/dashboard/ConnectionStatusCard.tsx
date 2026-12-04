@@ -137,10 +137,8 @@ export function ConnectionStatusCard({
             />
             {statusConfig.label}
           </span>
-          <span className="rounded-full border border-white/[0.08] bg-background px-2.5 py-0.5 text-xs font-medium text-slate-300">
-            {mode === "mock"
-              ? "Demo Simulation – Mock Data"
-              : "Backend WebSocket"}
+          <span className="rounded-full border border-indigo-300/15 bg-background px-2.5 py-0.5 text-xs font-medium text-slate-300">
+            {mode === "mock" ? "Preview Mode" : "Backend WebSocket"}
           </span>
         </div>
 
@@ -203,10 +201,10 @@ export function ConnectionStatusCard({
               </Link>
             ) : null}
             <Link
-              href="/dashboard?mode=mock"
+              href="/dashboard"
               className="rounded-lg border border-white/[0.14] bg-white/[0.06] px-2.5 py-1 font-medium text-slate-100 transition hover:bg-white/[0.12]"
             >
-              Use Demo Simulation
+              Use Preview Mode
             </Link>
           </div>
         </div>

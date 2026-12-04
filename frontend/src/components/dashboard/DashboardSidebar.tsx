@@ -29,11 +29,11 @@ export function DashboardSidebar({
   const statusText =
     mode === "mock"
       ? simulationStatus === "monitoring"
-        ? "Demo monitoring active (local mock data)"
+        ? "Preview monitoring active"
         : simulationStatus === "on_break"
-          ? "Demo paused for break recovery"
+          ? "Paused for break recovery"
           : simulationStatus === "ended"
-            ? "Demo session saved to local History"
+            ? "Session saved to local History"
             : "Idle · Turn on Camera Monitor to begin"
       : "Listening to live backend WebSocket events";
 
@@ -52,16 +52,16 @@ export function DashboardSidebar({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium lg:mt-2.5 ${
             mode === "mock"
-              ? "border-amber-400/25 bg-amber-400/10 text-amber-200"
-              : "border-sky-400/25 bg-sky-400/10 text-sky-200"
+              ? "border-violet-400/30 bg-violet-500/15 text-violet-200"
+              : "border-teal-400/30 bg-teal-400/15 text-teal-200"
           }`}
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              mode === "mock" ? "bg-amber-400" : "bg-sky-400"
+              mode === "mock" ? "bg-violet-400" : "bg-teal-400"
             }`}
           />
-          {mode === "mock" ? "Demo Simulation" : "Live Session"}
+          {mode === "mock" ? "Preview Mode" : "Live Session"}
         </span>
       </div>
 
@@ -69,22 +69,22 @@ export function DashboardSidebar({
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
           Mode
         </p>
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-background p-1">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-indigo-300/15 bg-background p-1">
           <Link
-            href="/dashboard?mode=mock"
+            href="/dashboard"
             className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-medium transition ${
               mode === "mock"
-                ? "bg-white/[0.1] text-white shadow-sm"
+                ? "bg-violet-500/25 text-white shadow-sm ring-1 ring-violet-400/30"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            Demo
+            Preview
           </Link>
           <Link
             href={liveHref}
             className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-medium transition ${
               mode === "live"
-                ? "bg-sky-500/20 text-sky-200 shadow-sm"
+                ? "bg-teal-500/20 text-teal-200 shadow-sm ring-1 ring-teal-400/30"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >

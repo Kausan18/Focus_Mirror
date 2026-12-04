@@ -45,10 +45,10 @@ export function AuthShell({
             </Link>
           </span>
           <Link
-            href="/dashboard?mode=mock"
+            href="/dashboard"
             className="text-xs font-medium text-slate-400 transition hover:text-slate-200"
           >
-            Demo Replay →
+            Preview Mode →
           </Link>
         </div>
       </div>

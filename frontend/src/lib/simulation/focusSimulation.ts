@@ -109,6 +109,8 @@ export type SimulationSnapshot = {
   endedAtIso: string | null;
   /** Continuous active monitoring seconds (pauses while on break). */
   elapsedSeconds: number;
+  /** Elapsed seconds spent in the current active break. */
+  breakElapsedSeconds: number;
   series: LiveSessionState[];
   lastUpdatedIso: string | null;
   activeRecommendation: DemoBreakRecommendation | null;
@@ -182,12 +184,12 @@ export const BREAK_ACTIVITIES: readonly BreakActivityDefinition[] = [
  * - Metric updates every 25 seconds (12 visible updates in 5 minutes).
  * - First break recommendation after ~5 minutes (300s) of continuous monitoring
  *   once simulated attention decline conditions are met.
- * - Snooze postpones reminder by 2 minutes.
+ * - Snooze postpones reminder by 3 minutes (180,000 ms).
  */
 export const NORMAL_TIMING_CONFIG: SimulationTimingConfig = {
   metricUpdateIntervalMs: 25 * 1000,
   breakTargetMonitoringSeconds: 300,
-  snoozeDelayMs: 2 * 60 * 1000,
+  snoozeDelayMs: 180 * 1000,
 };
 
 /**
@@ -656,6 +658,7 @@ function createServerSnapshot(): SimulationSnapshot {
     startedAtIso: null,
     endedAtIso: null,
     elapsedSeconds: 0,
+    breakElapsedSeconds: 0,
     series: [],
     lastUpdatedIso: null,
     activeRecommendation: null,
@@ -796,11 +799,15 @@ export class FocusSimulationEngine {
     }
 
     this.elapsedTimer = setInterval(() => {
-      // Monitoring timer runs ONLY during active monitoring; pauses during breaks.
+      // Monitoring timer runs ONLY during active monitoring; break timer runs ONLY during a break.
       if (this.snapshot.status === "monitoring") {
         this.monitoringSecondsSinceLastBreak += 1;
         this.update({
           elapsedSeconds: this.snapshot.elapsedSeconds + 1,
+        });
+      } else if (this.snapshot.status === "on_break") {
+        this.update({
+          breakElapsedSeconds: this.snapshot.breakElapsedSeconds + 1,
         });
       }
     }, 1000);
@@ -917,6 +924,7 @@ export class FocusSimulationEngine {
       startedAtIso: nowIso,
       endedAtIso: null,
       elapsedSeconds: 0,
+      breakElapsedSeconds: 0,
       series: [initialSample],
       lastUpdatedIso: nowIso,
       activeRecommendation: null,
@@ -1131,6 +1139,7 @@ export class FocusSimulationEngine {
 
       this.update({
         status: "on_break",
+        breakElapsedSeconds: 0,
         activeRecommendation: null,
         activeBreakActivity: recommendation,
         lastResponse: {
@@ -1196,6 +1205,7 @@ export class FocusSimulationEngine {
 
     if (this.snoozeTimer !== null) {
       clearTimeout(this.snoozeTimer);
+      this.snoozeTimer = null;
     }
 
     const snoozedActivityId = recommendation.activityId;
@@ -1228,6 +1238,7 @@ export class FocusSimulationEngine {
 
     this.update({
       status: "monitoring",
+      breakElapsedSeconds: 0,
       activeBreakActivity: null,
       focusAlerts: [],
       events,
@@ -1297,6 +1308,7 @@ export class FocusSimulationEngine {
     this.update({
       status: "ended",
       endedAtIso: nowIso,
+      breakElapsedSeconds: 0,
       activeRecommendation: null,
       activeBreakActivity: null,
       events,
@@ -1316,6 +1328,7 @@ export class FocusSimulationEngine {
       startedAtIso: null,
       endedAtIso: null,
       elapsedSeconds: 0,
+      breakElapsedSeconds: 0,
       series: [],
       lastUpdatedIso: null,
       activeRecommendation: null,

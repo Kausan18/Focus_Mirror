@@ -184,9 +184,9 @@ export function AnalyticsView() {
         aria-label="Summary metrics"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
       >
-        <article className="fm-metric-sky p-4">
+        <article className="fm-metric-attention p-4">
           <p className="text-xs font-medium text-slate-300">Avg Attention</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-sky-200">
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-teal-200">
             {formatPercentage(summary.avgAttention)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
@@ -194,15 +194,15 @@ export function AnalyticsView() {
           </p>
         </article>
 
-        <article className="fm-metric-amber p-4">
+        <article className="fm-metric-fatigue p-4">
           <p className="text-xs font-medium text-slate-300">Avg Fatigue</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-amber-200">
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-violet-200">
             {formatPercentage(summary.avgFatigue)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">Target below 50%</p>
         </article>
 
-        <article className="fm-metric-rose p-4">
+        <article className="fm-metric-distraction p-4">
           <p className="text-xs font-medium text-slate-300">Avg Distraction</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-rose-200">
             {formatPercentage(summary.avgDistraction)}
@@ -210,9 +210,9 @@ export function AnalyticsView() {
           <p className="mt-1 text-[11px] text-slate-400">Off-task drift index</p>
         </article>
 
-        <article className="fm-metric-teal p-4">
+        <article className="fm-metric-load p-4">
           <p className="text-xs font-medium text-slate-300">Cognitive Load</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-teal-200">
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-indigo-200">
             {formatPercentage(summary.avgCognitiveLoad)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">Mean workload score</p>
@@ -226,13 +226,13 @@ export function AnalyticsView() {
             {formatDuration(summary.totalSeconds)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            {scopedSessions.length} demo sessions
+            {scopedSessions.length} sessions
           </p>
         </article>
 
         <article className="fm-card p-4">
           <p className="text-xs font-medium text-slate-300">Break Acceptance</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-indigo-200">
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-amber-200">
             {formatPercentage(acceptanceRate)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
@@ -259,13 +259,13 @@ export function AnalyticsView() {
               any point for details)
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-sky-400" />
+              <span className="h-2 w-2 rounded-full bg-teal-400" />
               Attention
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              <span className="h-2 w-2 rounded-full bg-violet-400" />
               Fatigue
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -273,7 +273,7 @@ export function AnalyticsView() {
               Distraction
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="h-2 w-2 rounded-full bg-indigo-400" />
               Cognitive Load
             </span>
           </div>
@@ -284,13 +284,13 @@ export function AnalyticsView() {
             label="Attention Trend"
             values={scopedSessions.map((s) => s.averageAttention)}
             timestamps={sessionTimestamps}
-            colorClass="text-sky-400"
+            colorClass="text-teal-400"
           />
           <MetricTrendChart
             label="Fatigue Trend"
             values={scopedSessions.map((s) => s.averageFatigue)}
             timestamps={sessionTimestamps}
-            colorClass="text-amber-400"
+            colorClass="text-violet-400"
           />
           <MetricTrendChart
             label="Distraction Trend"
@@ -302,12 +302,12 @@ export function AnalyticsView() {
             label="Cognitive Load Trend"
             values={scopedSessions.map((s) => s.averageCognitiveLoad)}
             timestamps={sessionTimestamps}
-            colorClass="text-emerald-400"
+            colorClass="text-indigo-400"
           />
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/[0.08] bg-surface p-5 shadow-[0_14px_32px_rgba(2,6,23,0.3)]">
+      <section className="fm-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-white">

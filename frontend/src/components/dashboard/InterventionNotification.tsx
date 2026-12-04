@@ -4,15 +4,18 @@ import type {
 } from "@/hooks/useDashboardRealtime";
 import type { DemoBreakRecommendation } from "@/lib/simulation/focusSimulation";
 import type { InterventionResponseValue, InterventionType } from "@/types/api";
+import { formatDuration } from "./dashboardData";
 
 type InterventionNotificationProps = {
   mode: "mock" | "live";
   intervention: ActiveIntervention | null;
   demoRecommendation?: DemoBreakRecommendation | null;
   activeBreakActivity?: DemoBreakRecommendation | null;
+  breakElapsedSeconds?: number;
+  isResumingBreak?: boolean;
   responseState: InterventionResponseState;
   onRespond: (response: InterventionResponseValue) => Promise<void> | void;
-  onResumeFromBreak?: () => void;
+  onResumeFromBreak?: () => Promise<void> | void;
 };
 
 const INTERVENTION_LABELS: Record<InterventionType, string> = {
@@ -31,19 +34,19 @@ const ACTIONS: ReadonlyArray<{
     label: "Take Break",
     response: "ACCEPTED",
     toneClass:
-      "bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400",
+      "bg-teal-400 text-slate-950 font-semibold hover:bg-teal-300",
   },
   {
     label: "Snooze",
     response: "SNOOZED",
     toneClass:
-      "border border-sky-400/30 bg-sky-400/10 text-sky-200 hover:border-sky-400/50 hover:bg-sky-400/20",
+      "border border-violet-400/35 bg-violet-500/15 text-violet-200 hover:border-violet-400/55 hover:bg-violet-500/25",
   },
   {
     label: "Dismiss",
     response: "DISMISSED",
     toneClass:
-      "border border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]",
+      "border border-indigo-300/20 bg-indigo-500/10 text-slate-200 hover:bg-indigo-500/20",
   },
 ] as const;
 
@@ -52,6 +55,8 @@ export function InterventionNotification({
   intervention,
   demoRecommendation,
   activeBreakActivity,
+  breakElapsedSeconds = 0,
+  isResumingBreak = false,
   responseState,
   onRespond,
   onResumeFromBreak,
@@ -86,7 +91,7 @@ export function InterventionNotification({
       : null;
 
   return (
-    <section className="fm-card flex h-full flex-col justify-between p-5">
+    <section className="fm-panel-coach flex h-full flex-col justify-between p-5">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -95,22 +100,24 @@ export function InterventionNotification({
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
               {mode === "mock"
-                ? "Simulated break suggestions · Responses saved locally only"
+                ? "Personalized break suggestions · Responses saved locally"
                 : "Live recommendations · Sends responses over session WebSocket"}
             </p>
           </div>
-          <span className="rounded-full border border-white/[0.08] bg-background px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
-            {mode === "mock" ? "Demo Simulation" : "Live"}
+          <span className="rounded-full border border-indigo-300/20 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+            {mode === "mock" ? "Preview Mode" : "Live"}
           </span>
         </div>
 
         {mode === "mock" && activeBreakActivity ? (
-          <div className="mt-4 space-y-4 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] p-4">
+          <div className="mt-4 space-y-4 rounded-xl border border-teal-400/30 bg-teal-400/[0.07] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                Break In Progress
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-teal-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-300 animate-pulse" />
+                Break in Progress
               </span>
-              <span className="font-mono text-xs text-emerald-200">
+              <span className="font-mono text-xs font-semibold tabular-nums text-teal-200">
+                {formatDuration(breakElapsedSeconds)} elapsed ·{" "}
                 {activeBreakActivity.durationLabel}
               </span>
             </div>
@@ -123,25 +130,29 @@ export function InterventionNotification({
               </p>
             </div>
             <p className="text-xs text-slate-400">
-              Monitoring is paused while you recharge. Resume when ready to see
-              simulated attention recover gradually.
+              Camera is turned off and monitoring is paused. Your current
+              session data is preserved—click Resume to restart the camera and
+              continue the same session.
             </p>
             {onResumeFromBreak ? (
               <button
                 type="button"
-                onClick={onResumeFromBreak}
-                className="w-full rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+                disabled={isResumingBreak}
+                onClick={() => {
+                  void onResumeFromBreak();
+                }}
+                className="fm-btn-primary w-full rounded-xl px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-55"
               >
-                Resume Monitoring
+                {isResumingBreak ? "Restarting camera..." : "Resume Monitoring"}
               </button>
             ) : null}
           </div>
         ) : !hasRecommendation ? (
-          <div className="mt-4 rounded-xl border border-dashed border-white/[0.1] bg-background/70 px-4 py-8 text-center">
-            <p className="text-sm font-medium text-slate-300">
+          <div className="mt-4 rounded-xl border border-dashed border-indigo-300/20 bg-[#0a1226]/75 px-4 py-8 text-center">
+            <p className="text-sm font-medium text-slate-200">
               No active break recommendation
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-400">
               {mode === "mock"
                 ? "When the camera is active, break suggestions rotate automatically based on your Break Preferences."
                 : "Waiting for an INTERVENTION event from the live session stream."}
@@ -149,12 +160,12 @@ export function InterventionNotification({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-amber-400/25 bg-background/80 p-4">
+            <div className="rounded-xl border border-amber-400/25 bg-[#0a1226]/80 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-200">
                   Suggested Break
                 </span>
-                <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-slate-200">
+                <span className="rounded-full border border-indigo-300/20 bg-indigo-500/15 px-2.5 py-0.5 font-mono text-[11px] text-indigo-100">
                   {durationText}
                 </span>
               </div>
@@ -198,9 +209,9 @@ export function InterventionNotification({
       {responseState.status === "sent" && responseState.lastResponse ? (
         <p
           role="status"
-          className="mt-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2.5 text-xs font-medium text-emerald-200"
+          className="mt-4 rounded-xl border border-teal-400/25 bg-teal-400/10 px-3.5 py-2.5 text-xs font-medium text-teal-200"
         >
-          {mode === "mock" ? "Recorded locally: " : "Response sent: "}
+          {mode === "mock" ? "Recorded: " : "Response sent: "}
           <span className="font-mono">{responseState.lastResponse}</span>
         </p>
       ) : null}

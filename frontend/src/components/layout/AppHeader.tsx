@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuthState } from "@/hooks/useAuthState";
+import { cameraStore } from "@/lib/camera/cameraStore";
 
 const PRIMARY_LINKS = [
-  { href: "/dashboard?mode=mock", match: "/dashboard", label: "Command Center" },
+  { href: "/dashboard", match: "/dashboard", label: "Command Center" },
   { href: "/history", match: "/history", label: "History" },
   { href: "/analytics", match: "/analytics", label: "Analytics" },
   { href: "/settings/profile", match: "/settings", label: "Settings" },
@@ -19,20 +20,21 @@ export function AppHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   function handleLogout(): void {
+    cameraStore.stopCamera();
     auth.logout();
     setMobileMenuOpen(false);
     router.push("/login?reason=signed_out");
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-indigo-300/15 bg-[#0e1a36]/88 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-violet-300/20 bg-[#120d26]/86 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-7">
           <Link
             href="/"
             className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-white transition hover:opacity-90"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-sky-400/40 bg-gradient-to-br from-sky-400/25 via-indigo-500/25 to-cyan-400/20 text-sky-300 shadow-[0_0_24px_rgba(56,189,248,0.25)]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-violet-300/40 bg-gradient-to-br from-violet-500/35 via-fuchsia-500/25 to-teal-400/30 text-teal-200 shadow-[0_0_24px_rgba(168,85,247,0.32)]">
               <svg
                 viewBox="0 0 20 20"
                 fill="none"
@@ -50,13 +52,13 @@ export function AppHeader() {
               </svg>
             </span>
             <span>
-              Focus<span className="bg-gradient-to-r from-sky-300 to-indigo-300 bg-clip-text text-transparent">Mirror</span>
+              Focus<span className="bg-gradient-to-r from-teal-300 via-cyan-200 to-fuchsia-300 bg-clip-text text-transparent">Mirror</span>
             </span>
           </Link>
 
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-xl border border-indigo-300/15 bg-[#0a1328]/80 p-1 md:flex"
+            className="hidden items-center gap-1 rounded-xl border border-violet-300/20 bg-[#0b081a]/85 p-1 md:flex"
           >
             {PRIMARY_LINKS.map((item) => {
               const isActive =
@@ -68,8 +70,8 @@ export function AppHeader() {
                   aria-current={isActive ? "page" : undefined}
                   className={`rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition ${
                     isActive
-                      ? "bg-gradient-to-r from-indigo-500/35 to-sky-500/30 text-white shadow-sm ring-1 ring-sky-400/30"
-                      : "text-slate-300/80 hover:bg-indigo-400/10 hover:text-white"
+                      ? "bg-gradient-to-r from-violet-600/50 via-purple-500/35 to-teal-500/35 text-white shadow-sm ring-1 ring-violet-300/45"
+                      : "text-slate-300/80 hover:bg-violet-400/12 hover:text-white"
                   }`}
                 >
                   {item.label}

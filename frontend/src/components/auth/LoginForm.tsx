@@ -42,7 +42,7 @@ function getSafeRedirectPath(rawRedirect?: string): string {
 
 function getReasonNotice(reason?: string): string | null {
   if (reason === "auth_required") {
-    return "Live Session mode requires a local JWT token. Sign in below, or explore the platform in Demo Replay mode.";
+    return "Live Session mode requires a local JWT token. Sign in below, or explore the platform in Preview Mode.";
   }
 
   if (reason === "session_expired") {
@@ -166,10 +166,10 @@ export function LoginForm({ reason, redirectTo }: LoginFormProps) {
             <p className="mt-2 text-xs text-amber-200/90">
               Need to inspect the UI offline?{" "}
               <Link
-                href="/dashboard?mode=mock"
+                href="/dashboard"
                 className="font-medium underline underline-offset-2 hover:text-white"
               >
-                Open Demo Replay
+                Open Preview Mode
               </Link>
             </p>
           ) : null}

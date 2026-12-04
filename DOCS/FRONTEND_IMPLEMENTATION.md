@@ -15,7 +15,7 @@ FocusMirror is a web application for real-time attention monitoring, fatigue awa
 | --- | --- | --- | --- |
 | Framework | `next` | `16.4.6` | App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true` (`next.config.ts`) |
 | UI Library | `react`, `react-dom` | `19.3.0` | Server Components by default; interactive modules marked `"use client"` |
-| Styling | `tailwindcss`, `@tailwindcss/turbopack` | `4.3.3` | Unified dark SaaS theme tokens in `src/app/globals.css`; native system font stack (no external font requests) |
+| Styling | `tailwindcss`, `@tailwindcss/turbopack` | `4.3.3` | Aurora-inspired dark SaaS theme tokens in `src/app/globals.css`; native system font stack (no external font requests) |
 | Language | `typescript` | `^5` | `strict: true`, `noEmit: true`, `allowImportingTsExtensions: true`, path alias `@/*` → `./src/*` (`tsconfig.json`) |
 | Linting | `eslint`, `eslint-config-next` | `^9` / `16.4.6` | Flat config (`eslint.config.mjs`) with `core-web-vitals` and `typescript` presets |
 | Testing | Node.js built-in `node:test` | Node `v24.7.0` | Native TypeScript execution via `npm test` (`node --test src/__tests__/*.test.ts`); zero extra test dependencies |
@@ -30,7 +30,7 @@ frontend/
 ├── .env.local.example                 # Committed template documenting all NEXT_PUBLIC_* vars
 ├── .gitignore                         # Ignores node_modules, .next, .env*, build outputs
 ├── AGENTS.md                          # Next.js 16 agent rules notice
-├── README.md                          # Default create-next-app README
+├── README.md                          # FocusMirror frontend quick-start guide
 ├── eslint.config.mjs                  # ESLint 9 flat config
 ├── next-env.d.ts                      # Next.js generated TypeScript ambient declarations
 ├── next.config.ts                     # cacheComponents, partialPrefetching, Tailwind Turbopack loader
@@ -42,7 +42,8 @@ frontend/
     ├── __tests__/
     │   ├── auth.test.ts               # JWT validation, local exp inspection & storage tests
     │   ├── websocket.test.ts          # WS URL encoding, frame guards, backoff & intervention send tests
-    │   └── sessionAndDashboard.test.ts# Demo session reducer & dashboard metric selector tests
+    │   ├── sessionAndDashboard.test.ts# Demo session reducer & dashboard metric selector tests
+    │   └── simulation.test.ts         # 5-min demo flow, break rotation, 3-min snooze & history tests
     ├── app/
     │   ├── favicon.ico                # App icon
     │   ├── globals.css                # Design tokens (:root, @theme inline) and base body styles
@@ -94,8 +95,12 @@ frontend/
     ├── lib/
     │   ├── auth/
     │   │   └── jwt.ts                 # JWT helpers, local exp inspection & storage event dispatch
-    │   └── session/
-    │       └── demoSession.ts         # Pure demo session state machine & Build_Log mode metadata
+    │   ├── camera/
+    │   │   └── cameraStore.ts         # Persistent MediaStream & local RTCPeerConnection singleton store
+    │   ├── session/
+    │   │   └── demoSession.ts         # Pure demo session state machine & Build_Log mode metadata
+    │   └── simulation/
+    │       └── focusSimulation.ts     # Dedicated frontend-only mock monitoring simulation engine
     ├── mocks/
     │   ├── index.ts                   # `MOCKS_ENABLED` flag and mock barrel exports
     │   ├── liveState.ts               # 4 hand-written LiveSessionState snapshots
@@ -120,10 +125,10 @@ frontend/
 
 | Route | File | Rendering | Behavior |
 | --- | --- | --- | --- |
-| `/` | `src/app/page.tsx` | Static (`○`) | Product overview with entry CTAs to `/dashboard?mode=mock`, `/dashboard`, and `/register`. |
+| `/` | `src/app/page.tsx` | Static (`○`) | Product overview with entry CTAs to `/dashboard` (Preview Mode), `/dashboard?mode=live`, and `/register`. |
 | `/login` | `src/app/login/page.tsx` | Dynamic (`ƒ`, `instant = false`) | Reads `reason` and `redirect` query params; renders `AuthShell` + `LoginForm`. |
 | `/register` | `src/app/register/page.tsx` | Static (`○`) | Renders `AuthShell` + `RegisterForm`. |
-| `/dashboard` | `src/app/dashboard/page.tsx` | Dynamic (`ƒ`, `instant = false`) | Reads `mode` and `sessionId` query params; renders `DashboardShell` (live mode guarded by local JWT check; Demo Replay public). |
+| `/dashboard` | `src/app/dashboard/page.tsx` | Dynamic (`ƒ`, `instant = false`) | Reads `mode` and `sessionId` query params; renders `DashboardShell` (defaults to public Preview Mode at `/dashboard`; `?mode=live` guarded by local JWT check). |
 | `/history` | `src/app/history/page.tsx` | Static (`○`) | Demo Session History table with search, mode/status filters, pagination, and detail inspector. |
 | `/analytics` | `src/app/analytics/page.tsx` | Static (`○`) | Demo Focus Analytics with date-range selector, summary KPIs, 4 trend charts, and mode breakdown. |
 | `/settings/profile` | `src/app/settings/profile/page.tsx` | Static (`○`) | Frontend-only Profile editor (`SettingsShell` + `ProfileSettingsView`). |
@@ -139,8 +144,8 @@ frontend/
 - **Hydration-safe Auth State (`src/hooks/useAuthState.ts`, `src/lib/auth/jwt.ts`):**
   - Uses `useSyncExternalStore` subscribed to `storage` and custom `focusmirror:auth-change` events so SSR and initial client hydration never mismatch.
   - Inspects local token format and optional numeric `exp` claim (`inspectJwtLocally()`, `evaluateLocalAuthStatus()`). Explicitly treats this as **local-only inspection**—never claims backend signature verification (`GET /api/auth/me` is pending confirmation).
-- **Protected Live Access (`DashboardShell.tsx`):** Attempting to open `/dashboard?mode=live` (or `/dashboard` when `NEXT_PUBLIC_USE_MOCKS !== "true"`) without a locally valid JWT redirects to `/login?reason=auth_required` (or `reason=session_expired`) with a fallback link to public Demo Replay (`/dashboard?mode=mock`).
-- **Logout (`AppHeader.tsx`, `DashboardSidebar.tsx`):** Wired **Sign out** buttons call `auth.logout()` → `clearJwt()` (removing `focusmirror.jwt` from `localStorage`) and navigate to `/login?reason=signed_out`. No backend logout endpoint exists in `Build_Log.md`.
+- **Protected Live Access (`DashboardShell.tsx`):** Opening `/dashboard` defaults cleanly to public **Preview Mode** (without `?mode=mock`). Attempting to open `/dashboard?mode=live` without a locally valid JWT redirects to `/login?reason=auth_required` (or `reason=session_expired`) with a fallback link to public Preview Mode (`/dashboard`).
+- **Logout (`AppHeader.tsx`):** Wired **Sign out** calls `cameraStore.stopCamera()` and `auth.logout()` → `clearJwt()` (releasing any active camera stream, removing `focusmirror.jwt` from `localStorage`) and navigates to `/login?reason=signed_out`. No backend logout endpoint exists in `Build_Log.md`.
 
 ---
 
@@ -201,9 +206,10 @@ Implemented in `src/services/ws/sessionSocketClient.ts`, typed in `src/types/ws.
 
 ## 7. Camera and WebRTC Implementation
 
-Implemented in `src/components/dashboard/CameraMonitor.tsx`:
+Implemented in `src/lib/camera/cameraStore.ts` and `src/components/dashboard/CameraMonitor.tsx`:
 
-- **Local preview & track prep:** Hydration-safe `getUserMedia` detection (`useSyncExternalStore`), video-only capture (`{ video: true, audio: false }`), `DOMException` error handling, local `RTCPeerConnection` creation with `addTrack()`, and full track/connection cleanup on stop and unmount.
+- **Persistent local preview & track prep:** `cameraStore.ts` holds the active `MediaStream` and local `RTCPeerConnection` outside React component lifecycle so the camera stays active across internal route navigation (`/dashboard` ↔ `/history` ↔ `/analytics` ↔ `/settings/*`). `CameraMonitor` uses hydration-safe `getUserMedia` detection (`useSyncExternalStore`), video-only capture (`{ video: true, audio: false }`), `DOMException` error handling, local `RTCPeerConnection` track attachment (`addTrack()`), and explicit track/connection cleanup on Stop Camera, Take Break (restarted on Resume Monitoring), or Sign out.
+- **Break suggestion & simulation lifecycle (`src/lib/simulation/focusSimulation.ts`):** In Preview Mode, starting the camera starts the 5-minute simulated monitoring flow; **Take Break** pauses monitoring and releases the camera, **Resume Monitoring** restarts the camera and continues the same session, **Snooze** closes the suggestion and re-triggers it after exactly **3 minutes (`180,000 ms`)** while keeping camera and monitoring active, and **Dismiss** closes the suggestion without stopping monitoring.
 - **Pending Member 2 dependency:** No remote WebRTC signaling, SDP offer/answer exchange, ICE candidate transport, or backend media streaming is implemented. Per `Build_Log.md`, webcam frames never go to the FastAPI backend or AI agent.
 
 ---
@@ -225,10 +231,10 @@ Executed from `frontend/` (`Node v24.7.0`, `Next.js 16.4.6`):
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Automated Tests | `npm test` (`node --test src/__tests__/*.test.ts`) | **Passed** (`11/11` tests across `4` suites in `127ms`) |
+| Automated Tests | `npm test` (`node --test src/__tests__/*.test.ts`) | **Passed** (`17/17` tests across `6` suites in `174.6ms`) |
 | ESLint | `npm run lint` | **Passed** (exit code `0`, no warnings or errors) |
 | TypeScript | `npx tsc --noEmit` | **Passed** (exit code `0`, no type errors) |
-| Production Build (Turbopack) | `npm run build` | **Passed** (exit code `0`; compiled in `447ms`, TypeScript in `1515ms`, built all 10 routes: `/`, `/_not-found`, `/analytics`, `/dashboard`, `/history`, `/login`, `/register`, `/settings/preferences`, `/settings/privacy`, `/settings/profile`) |
+| Production Build (Turbopack) | `npm run build` | **Passed** (exit code `0`; compiled in `1760ms`, TypeScript in `1756ms`, built all 10 routes: `/`, `/_not-found`, `/analytics`, `/dashboard`, `/history`, `/login`, `/register`, `/settings/preferences`, `/settings/privacy`, `/settings/profile`) |
 
 ---
 
