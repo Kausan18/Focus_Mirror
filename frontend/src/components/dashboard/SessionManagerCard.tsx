@@ -27,7 +27,7 @@ export function SessionManagerCard({
     return (
       <section
         id="session"
-        className="rounded-2xl border border-white/[0.08] bg-surface p-5 shadow-[0_14px_32px_rgba(2,6,23,0.3)]"
+        className="fm-card p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

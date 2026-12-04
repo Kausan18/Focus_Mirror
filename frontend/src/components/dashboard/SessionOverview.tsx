@@ -9,7 +9,7 @@ type SessionOverviewProps = {
 export function SessionOverview({ summary, idleMessage }: SessionOverviewProps) {
   if (!summary || summary.status === "IDLE") {
     return (
-      <section className="rounded-2xl border border-white/[0.08] bg-surface p-5 shadow-[0_14px_32px_rgba(2,6,23,0.3)]">
+      <section className="fm-card p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-white">Session Overview</h2>
           <span className="rounded-full border border-white/[0.1] bg-background px-2.5 py-0.5 text-[11px] font-medium text-slate-400">

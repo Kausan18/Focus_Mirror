@@ -124,7 +124,7 @@ export function MetricCard({ metric }: MetricCardProps) {
       </div>
 
       <div
-        className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]"
+        className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.12]"
         aria-hidden="true"
       >
         <div
