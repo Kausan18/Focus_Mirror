@@ -14,8 +14,14 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
   return (
     <DashboardShell
+      key={
+        resolvedSearchParams.mode === "live"
+          ? resolvedSearchParams.sessionId
+            ? "live-session"
+            : "live-pre-session"
+          : "preview"
+      }
       modeParam={resolvedSearchParams.mode}
-      sessionIdParam={resolvedSearchParams.sessionId}
     />
   );
 }

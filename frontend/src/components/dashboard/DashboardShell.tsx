@@ -1,19 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useAuthState } from "@/hooks/useAuthState";
 import {
   resolveDashboardMode,
   useDashboardRealtime,
 } from "@/hooks/useDashboardRealtime";
+import { getJwt } from "@/lib/auth/jwt";
 import { cameraStore } from "@/lib/camera/cameraStore";
 import {
   focusSimulation,
   type SimulationTimingProfile,
 } from "@/lib/simulation/focusSimulation";
-import type { InterventionResponseValue, SessionMode } from "@/types/api";
+import { getCurrentUser } from "@/services/api/auth";
+import type {
+  InterventionResponseValue,
+  SessionMode,
+  UserResponse,
+} from "@/types/api";
 import {
   getDashboardMetrics,
   getMetricHistory,
@@ -62,17 +75,21 @@ const EMPTY_METRIC_CARDS = [
 
 type DashboardShellProps = {
   modeParam?: string;
-  sessionIdParam?: string;
 };
 
-export function DashboardShell({
-  modeParam,
-  sessionIdParam,
-}: DashboardShellProps) {
+export function DashboardShell({ modeParam }: DashboardShellProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const mode = resolveDashboardMode(modeParam ?? null);
-  const sessionId = sessionIdParam ?? null;
+  const sessionId = searchParams.get("sessionId");
+  const hasSession = !!sessionId;
   const auth = useAuthState();
+  const [verifiedUser, setVerifiedUser] = useState<UserResponse | null>(null);
+  const [isVerifyingUser, setIsVerifyingUser] = useState(
+    mode === "live" && hasSession,
+  );
+  const verificationRequest = useRef<Promise<UserResponse> | null>(null);
+  const missingJwtRedirected = useRef(false);
 
   const simulation = useSyncExternalStore(
     focusSimulation.subscribe,
@@ -80,11 +97,49 @@ export function DashboardShell({
     focusSimulation.getServerSnapshot,
   );
 
-  const requiresAuth = mode === "live";
+  const requiresAuth = mode === "live" && hasSession;
   const isCheckingLiveAuth = requiresAuth && auth.status === "checking";
   const isBlockedLiveAuth =
     requiresAuth &&
     (auth.status === "unauthenticated" || auth.status === "expired");
+
+  useEffect(() => {
+    if (mode !== "live" || !hasSession) {
+      return;
+    }
+
+    let isActive = true;
+    const verifyUser = async () => {
+      try {
+        const jwt = getJwt();
+        if (!jwt) {
+          if (isActive && !missingJwtRedirected.current) {
+            missingJwtRedirected.current = true;
+            router.replace("/login?reason=session_expired");
+          }
+          return;
+        }
+
+        verificationRequest.current ??= getCurrentUser(jwt);
+        const user = await verificationRequest.current;
+        if (isActive) {
+          setVerifiedUser(user);
+          setIsVerifyingUser(false);
+        }
+      } catch {
+        if (isActive) {
+          router.replace("/login?reason=session_expired");
+        }
+      }
+    };
+
+    void verifyUser();
+    return () => {
+      isActive = false;
+    };
+    // The dashboard page keys this component by mode and session presence.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!isBlockedLiveAuth) {
@@ -104,7 +159,7 @@ export function DashboardShell({
   const liveStream = useDashboardRealtime({
     mode: "live",
     sessionId,
-    enabled: mode === "live" && auth.status === "authenticated",
+    enabled: mode === "live" && hasSession && auth.status === "authenticated",
   });
 
   const [isResumingBreak, setIsResumingBreak] = useState(false);
@@ -266,6 +321,47 @@ export function DashboardShell({
     return `Focused (${Math.round(latest.attention * 100)}% attention)`;
   }, [simulation.series, simulation.status]);
 
+  if (mode === "live" && !hasSession) {
+    return (
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-5 px-4 py-10 sm:px-6 lg:px-8">
+        <header className="fm-hero-panel p-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            Start a Live Session
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-300/85">
+            Select your focus mode and start a session to begin real-time
+            monitoring.
+          </p>
+        </header>
+        <SessionManagerCard
+          mode="live"
+          liveSessionId={null}
+          selectedSessionMode={simulation.selectedMode}
+        />
+      </main>
+    );
+  }
+
+  if (requiresAuth && isVerifyingUser) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center px-4 py-16"
+      >
+        <section className="w-full rounded-2xl border border-white/[0.08] bg-surface p-7 text-center shadow-[0_20px_50px_rgba(2,6,23,0.45)]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/25 bg-teal-400/10 px-3 py-1 text-xs font-medium text-teal-200">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal-400" />
+            Verifying session…
+          </span>
+          <p className="mt-4 text-sm text-slate-400">
+            Confirming your account with FocusMirror.
+          </p>
+        </section>
+      </div>
+    );
+  }
+
   if (isCheckingLiveAuth || isBlockedLiveAuth) {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center px-4 py-16">
@@ -336,6 +432,11 @@ export function DashboardShell({
                   ? "Focus Session Command Center"
                   : "Live Focus Session"}
               </h1>
+              {mode === "live" && verifiedUser ? (
+                <p className="text-sm font-medium text-teal-200">
+                  Welcome, {verifiedUser.name}
+                </p>
+              ) : null}
               <p className="max-w-2xl text-sm text-slate-300/85">
                 {mode === "mock"
                   ? "Local preview monitoring driven by your browser camera. Metrics and break cues are simulated locally."
@@ -397,6 +498,7 @@ export function DashboardShell({
           <SessionManagerCard
             mode={mode}
             liveSessionId={sessionId}
+            selectedSessionMode={simulation.selectedMode}
             simulation={mode === "mock" ? simulation : undefined}
             onSelectMode={handleSelectMode}
             onSelectTimingProfile={handleSelectTimingProfile}

@@ -1,5 +1,5 @@
 import { findJwtInUnknownPayload, saveJwt } from "@/lib/auth/jwt";
-import type { LoginResponse, RegisterResponse } from "@/types/api";
+import type { LoginResponse, RegisterResponse, UserResponse } from "@/types/api";
 import { apiRequest } from "./client";
 
 export type LoginFormPayload = {
@@ -93,5 +93,12 @@ export async function register(
   return apiRequest<RegisterResponse>("/api/auth/register", {
     method: "POST",
     body: mapRegisterRequestBody(payload),
+  });
+}
+
+export async function getCurrentUser(jwt: string): Promise<UserResponse> {
+  return apiRequest<UserResponse>("/api/auth/me", {
+    method: "GET",
+    jwt,
   });
 }

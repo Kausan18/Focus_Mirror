@@ -1,5 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { getJwt } from "@/lib/auth/jwt";
+import { endSession, startSession } from "@/services/api/session";
 import { SESSION_MODES, type SessionMode } from "@/types/api";
 import { SESSION_MODE_METADATA } from "@/lib/session/demoSession";
 import type {
@@ -11,6 +15,7 @@ import { formatDuration } from "./dashboardData";
 type SessionManagerCardProps = {
   mode: "mock" | "live";
   liveSessionId: string | null;
+  selectedSessionMode?: SessionMode;
   simulation?: SimulationSnapshot;
   onSelectMode?: (mode: SessionMode) => void;
   onSelectTimingProfile?: (profile: SimulationTimingProfile) => void;
@@ -19,10 +24,69 @@ type SessionManagerCardProps = {
 export function SessionManagerCard({
   mode,
   liveSessionId,
+  selectedSessionMode,
   simulation,
   onSelectMode,
   onSelectTimingProfile,
 }: SessionManagerCardProps) {
+  const router = useRouter();
+  const [liveSelectedMode, setLiveSelectedMode] = useState<SessionMode>(
+    selectedSessionMode ?? simulation?.selectedMode ?? "DEEP_WORK",
+  );
+  const [isStarting, setIsStarting] = useState(false);
+  const [isEnding, setIsEnding] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  const handleStartLiveSession = async () => {
+    setIsStarting(true);
+    setLiveError(null);
+
+    try {
+      const jwt = getJwt();
+      if (!jwt) {
+        setLiveError("Your sign-in session is unavailable. Please sign in again.");
+        return;
+      }
+
+      const session = await startSession(liveSelectedMode, jwt);
+      router.push(
+        `/dashboard?mode=live&sessionId=${encodeURIComponent(session.sessionId)}`,
+      );
+    } catch (error) {
+      setLiveError(
+        error instanceof Error ? error.message : "Unable to start the session.",
+      );
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  const handleEndLiveSession = async () => {
+    if (!liveSessionId) {
+      return;
+    }
+
+    setIsEnding(true);
+    setLiveError(null);
+
+    try {
+      const jwt = getJwt();
+      if (!jwt) {
+        setLiveError("Your sign-in session is unavailable. Please sign in again.");
+        return;
+      }
+
+      await endSession(liveSessionId, jwt);
+      router.push("/history");
+    } catch (error) {
+      setLiveError(
+        error instanceof Error ? error.message : "Unable to end the session.",
+      );
+    } finally {
+      setIsEnding(false);
+    }
+  };
+
   if (mode === "live") {
     return (
       <section
@@ -35,20 +99,7 @@ export function SessionManagerCard({
               Session Management
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Live session start/end controls will connect to{" "}
-              <code className="font-mono text-[11px] text-slate-300">
-                POST /api/session/start
-              </code>
-              ,{" "}
-              <code className="font-mono text-[11px] text-slate-300">
-                GET /api/session/current
-              </code>
-              , and{" "}
-              <code className="font-mono text-[11px] text-slate-300">
-                POST /api/session/end/{"{id}"}
-              </code>{" "}
-              once <code className="font-mono">SessionResponse</code> is
-              confirmed.
+              Choose a focus mode, then start or end a live backend session.
             </p>
           </div>
           <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">
@@ -58,18 +109,85 @@ export function SessionManagerCard({
 
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-white/[0.07] bg-background/70 px-3.5 py-2.5">
-            <dt className="text-xs text-slate-400">Active Query Session ID</dt>
+            <dt className="text-xs text-slate-400">Live Session ID</dt>
             <dd className="mt-0.5 truncate font-mono text-xs font-semibold text-white">
-              {liveSessionId ?? "Not provided in URL"}
+              {liveSessionId ?? "Not started"}
             </dd>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-background/70 px-3.5 py-2.5">
-            <dt className="text-xs text-slate-400">Session REST Integration</dt>
+            <dt className="text-xs text-slate-400">Selected Focus Mode</dt>
             <dd className="mt-0.5 text-xs font-medium text-slate-300">
-              Awaiting backend SessionResponse contract
+              {SESSION_MODE_METADATA[liveSelectedMode].label}
             </dd>
           </div>
         </dl>
+
+        <div className="mt-4">
+          <p className="text-xs font-medium text-slate-300">Focus Mode</p>
+          <div
+            role="radiogroup"
+            aria-label="Live session mode"
+            className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          >
+            {SESSION_MODES.map((sessionMode) => {
+              const meta = SESSION_MODE_METADATA[sessionMode];
+              const isSelected = liveSelectedMode === sessionMode;
+
+              return (
+                <button
+                  key={sessionMode}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={Boolean(liveSessionId) || isStarting || isEnding}
+                  onClick={() => setLiveSelectedMode(sessionMode)}
+                  title={meta.description}
+                  className={`rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                    isSelected
+                      ? "border-violet-300/60 bg-gradient-to-br from-violet-600/40 via-fuchsia-500/20 to-teal-500/25 text-white shadow-[0_6px_20px_rgba(139,92,246,0.22)]"
+                      : "border-violet-300/12 bg-background/70 text-slate-300 hover:border-violet-300/30 hover:text-white"
+                  }`}
+                >
+                  <p className="text-xs font-semibold">{meta.label}</p>
+                  <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                    {meta.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {liveError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/10 px-3.5 py-2.5 text-xs text-rose-100"
+          >
+            {liveError}
+          </p>
+        ) : null}
+
+        <div className="mt-4 flex justify-end">
+          {liveSessionId ? (
+            <button
+              type="button"
+              onClick={handleEndLiveSession}
+              disabled={isStarting || isEnding}
+              className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-sm font-semibold text-rose-100 transition hover:bg-rose-400/20 disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              {isEnding ? "Ending Session…" : "End Session"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStartLiveSession}
+              disabled={isStarting || isEnding}
+              className="fm-btn-primary rounded-xl px-4 py-2 text-sm"
+            >
+              {isStarting ? "Starting Session…" : "Start Session"}
+            </button>
+          )}
+        </div>
       </section>
     );
   }
@@ -180,7 +298,10 @@ export function SessionManagerCard({
                 role="radio"
                 aria-checked={isSelected}
                 disabled={isRunning}
-                onClick={() => onSelectMode?.(sessionMode)}
+                onClick={() => {
+                  setLiveSelectedMode(sessionMode);
+                  onSelectMode?.(sessionMode);
+                }}
                 title={meta.description}
                 className={`rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
                   isSelected

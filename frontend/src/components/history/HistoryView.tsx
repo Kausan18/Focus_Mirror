@@ -5,15 +5,55 @@ import {
   formatDuration,
   formatPercentage,
 } from "@/components/dashboard/dashboardData";
+import { getJwt } from "@/lib/auth/jwt";
 import { SESSION_MODE_METADATA } from "@/lib/session/demoSession";
 import { focusSimulation } from "@/lib/simulation/focusSimulation";
 import {
   formatUtcDate,
   type DemoSessionRecord,
 } from "@/mocks/sessionHistory";
+import {
+  getSessionHistory,
+  type SessionResponse,
+} from "@/services/api/session";
 import { SESSION_MODES, type SessionMode, type SessionStatus } from "@/types/api";
 
 const PAGE_SIZE = 5;
+
+function isSessionMode(value: string): value is SessionMode {
+  return SESSION_MODES.some((mode) => mode === value);
+}
+
+function mapHistorySession(session: SessionResponse): DemoSessionRecord {
+  if (!isSessionMode(session.mode)) {
+    throw new Error(`Unsupported session mode in history response: ${session.mode}`);
+  }
+
+  const startTimestamp = Date.parse(session.startTime);
+  if (!Number.isFinite(startTimestamp)) {
+    throw new Error("Session history contains an invalid start time.");
+  }
+
+  return {
+    id: session.sessionId,
+    mode: session.mode,
+    status: session.status,
+    taskType: session.taskType ?? "Unspecified task",
+    startTime: session.startTime,
+    endTime: session.endTime,
+    durationSeconds: session.durationSeconds ?? 0,
+    averageAttention: session.averageAttention ?? 0,
+    averageFatigue: session.averageFatigue ?? 0,
+    averageDistraction: session.averageDistraction ?? 0,
+    averageCognitiveLoad: session.averageCognitiveLoad ?? 0,
+    totalInterventions: session.totalInterventions,
+    acceptedInterventions: session.acceptedInterventions,
+    daysAgo: Math.max(
+      0,
+      Math.floor((Date.now() - startTimestamp) / 86_400_000),
+    ),
+  };
+}
 
 export function HistoryView() {
   const simulation = useSyncExternalStore(
@@ -22,7 +62,12 @@ export function HistoryView() {
     focusSimulation.getServerSnapshot,
   );
 
-  const allSessions = simulation.history;
+  const [apiSessions, setApiSessions] = useState<DemoSessionRecord[] | null>(
+    null,
+  );
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const allSessions = apiSessions ?? simulation.history;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [modeFilter, setModeFilter] = useState<SessionMode | "ALL">("ALL");
@@ -41,6 +86,43 @@ export function HistoryView() {
       if (refreshTimerRef.current !== null) {
         clearTimeout(refreshTimerRef.current);
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadHistory = async () => {
+      try {
+        const jwt = getJwt();
+        if (!jwt) {
+          return;
+        }
+
+        const sessions = await getSessionHistory(jwt);
+        const mappedSessions = sessions.map(mapHistorySession);
+        if (isActive) {
+          setApiSessions(mappedSessions);
+          setSelectedSessionId(mappedSessions[0]?.id ?? null);
+        }
+      } catch (error) {
+        if (isActive) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load session history.",
+          );
+        }
+      } finally {
+        if (isActive) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void loadHistory();
+    return () => {
+      isActive = false;
     };
   }, []);
 
@@ -99,6 +181,18 @@ export function HistoryView() {
     }, 280);
   }
 
+  if (isLoading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="mx-auto flex w-full max-w-7xl flex-1 items-center justify-center px-4 py-16 sm:px-6 lg:px-8"
+      >
+        <p className="text-sm text-slate-300">Loading session history…</p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header className="fm-hero-panel flex flex-wrap items-end justify-between gap-4 p-6">
@@ -108,7 +202,7 @@ export function HistoryView() {
               Session Archive
             </p>
             <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
-              Historical Demo Data
+              {apiSessions === null ? "Preview Data" : "Live Backend Data"}
             </span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -116,15 +210,7 @@ export function HistoryView() {
           </h1>
           <p className="max-w-2xl text-sm text-slate-400">
             Review past focus blocks and locally completed Preview Mode
-            sessions. Showing local records until{" "}
-            <code className="font-mono text-xs text-slate-300">
-              GET /api/session/history
-            </code>{" "}
-            and{" "}
-            <code className="font-mono text-xs text-slate-300">
-              GET /api/session/{"{id}"}
-            </code>{" "}
-            are connected.
+            sessions. Signed-in users see records from the backend.
           </p>
         </div>
 
@@ -137,6 +223,16 @@ export function HistoryView() {
           {isRefreshing ? "Refreshing..." : "Refresh view"}
         </button>
       </header>
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-sm text-rose-100"
+        >
+          Could not load backend session history: {loadError} Showing Preview
+          Mode data instead.
+        </div>
+      ) : null}
 
       <section className="fm-card p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-[1fr_200px_160px]">
@@ -223,11 +319,11 @@ export function HistoryView() {
           ) : pageSessions.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="text-sm font-medium text-slate-200">
-                No demo sessions match your filters
+                No sessions match your filters
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 Adjust your search query, mode, or status filter to inspect
-                other historical demo records.
+                other historical records.
               </p>
               <button
                 type="button"
@@ -343,7 +439,7 @@ export function HistoryView() {
                   <span className="font-mono font-semibold text-slate-200">
                     {filteredSessions.length}
                   </span>{" "}
-                  demo sessions
+                    sessions
                 </p>
                 <div className="flex items-center gap-2">
                   <button
