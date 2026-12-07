@@ -69,7 +69,7 @@ class TestBuildContextNode:
         assert context["currentState"] == {}
         assert isinstance(context["recentInterventions"], list)
         assert context["recentInterventions"] == []
-        assert context["preferences"]["notificationEnabled"] is True
+        assert context["preferences"]["notificationsEnabled"] is True
         assert context["preferences"]["preferredIntervention"] == "SHORT_WALK"
         assert context["event"]["type"] == "HIGH_FATIGUE"
 
@@ -221,7 +221,7 @@ class TestCheckPolicyNode:
     async def test_block_propagated_to_state(self):
         from agent.graph import node_check_policy
         ctx = {
-            "preferences": {"notificationEnabled": False},
+            "preferences": {"notificationsEnabled": False},
             "session": {"totalInterventions": 0},
             "recentInterventions": [],
         }
@@ -238,7 +238,7 @@ class TestCheckPolicyNode:
     async def test_downgrade_modifies_tool_proposal(self):
         """If policy downgrades suggest_break, tool_proposal.tool must be send_notification."""
         from agent.graph import node_check_policy
-        from agent.policies import COOLDOWN_MINUTES, MAX_CONSECUTIVE_DISMISSALS
+        from agent.policies import COOLDOWN_SECONDS, DISMISSAL_DOWNGRADE_THRESHOLD
         from datetime import timedelta
 
         def _ts(minutes_ago):
@@ -246,12 +246,15 @@ class TestCheckPolicyNode:
             return t.isoformat()
 
         dismissed = [
-            {"sentAt": _ts(COOLDOWN_MINUTES + 1 + i * 15), "response": "DISMISSED"}
-            for i in range(MAX_CONSECUTIVE_DISMISSALS)
+            {"sentAt": _ts(COOLDOWN_SECONDS + 1 + i * 15), "response": "DISMISSED"}
+            for i in range(DISMISSAL_DOWNGRADE_THRESHOLD)
         ]
         ctx = {
-            "preferences": {"notificationEnabled": True},
-            "session": {"totalInterventions": 2},
+            "preferences": {"notificationsEnabled": True},
+            "session": {
+                "totalInterventions": 2,
+                "consecutiveDismissals": DISMISSAL_DOWNGRADE_THRESHOLD,
+            },
             "recentInterventions": dismissed,
         }
         state = self._make_state(
@@ -314,6 +317,8 @@ class TestExecuteToolNode:
         from agent.graph import node_execute_tool
 
         with (
+            patch("agent.tools.get_database", new_callable=AsyncMock),
+            patch("agent.tools.get_redis_client", new_callable=AsyncMock, return_value=AsyncMock(setex=AsyncMock())),
             patch("agent.tools.record_intervention", new_callable=AsyncMock),
             patch(
                 "agent.tools.connection_manager.send_to_session",
@@ -337,6 +342,8 @@ class TestExecuteToolNode:
         from agent.graph import node_execute_tool
 
         with (
+            patch("agent.tools.get_database", new_callable=AsyncMock),
+            patch("agent.tools.get_redis_client", new_callable=AsyncMock, return_value=AsyncMock(setex=AsyncMock())),
             patch("agent.tools.record_intervention", new_callable=AsyncMock),
             patch(
                 "agent.tools.connection_manager.send_to_session",
@@ -357,9 +364,10 @@ class TestExecuteToolNode:
     @pytest.mark.asyncio
     async def test_no_action_skipped(self):
         from agent.graph import node_execute_tool
-        result = await node_execute_tool(
-            self._make_state("no_action", {"reason": "user recovering"})
-        )
+        with patch("agent.tools.get_database", new_callable=AsyncMock):
+            result = await node_execute_tool(
+                self._make_state("no_action", {"reason": "user recovering"})
+            )
         assert result["tool_result"] == "SKIPPED"
         assert result["intervention_id"] is None
 
@@ -368,6 +376,8 @@ class TestExecuteToolNode:
         from agent.graph import node_execute_tool
 
         with (
+            patch("agent.tools.get_database", new_callable=AsyncMock),
+            patch("agent.tools.get_redis_client", new_callable=AsyncMock, return_value=AsyncMock(setex=AsyncMock())),
             patch("agent.tools.record_intervention", new_callable=AsyncMock),
             patch(
                 "agent.tools.connection_manager.send_to_session",

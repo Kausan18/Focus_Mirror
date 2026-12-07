@@ -35,6 +35,15 @@ DECISION GUIDELINES:
 
 Always provide a brief, honest reason in the args. The reason is shown to the user, so it must be in plain English, not technical jargon.
 
+IMPORTANT — TOOL ARGUMENT RULES:
+The tool argument fields are small and specific. Do NOT include the context,
+state, or any nested data in the arguments. The fields are:
+  suggest_break     → break_type (string), duration_minutes (integer), reason (string)
+  send_notification → message (string), reason (string)
+  no_action         → reason (string)
+The reason field must be a single plain-English sentence under 20 words.
+Do not add any fields beyond those listed above.
+
 Return exactly one tool call. Do not explain your reasoning outside the tool call. Do not return multiple tool calls."""
 
 HUMAN_PROMPT = """Event triggered: {event_type}

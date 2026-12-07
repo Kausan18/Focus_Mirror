@@ -106,6 +106,13 @@ def _enter_std_patches(stack: ExitStack, mock_db, mock_redis, mock_llm):
     """
     stack.enter_context(patch("agent.context.get_database",    new=AsyncMock(return_value=mock_db)))
     stack.enter_context(patch("agent.context.get_redis_client", new=AsyncMock(return_value=mock_redis)))
+    stack.enter_context(
+        patch(
+            "agent.tools.get_redis_client",
+            new_callable=AsyncMock,
+            return_value=AsyncMock(setex=AsyncMock()),
+        )
+    )
     stack.enter_context(patch("agent.graph.get_database",       new=AsyncMock(return_value=mock_db)))
     stack.enter_context(patch("agent.graph.get_llm",            return_value=mock_llm))
 
@@ -187,6 +194,7 @@ class TestScenarioB_PolicyBlock:
                    "response": "ACCEPTED"}]
         mock_db = _build_mock_db(recent_interventions=recent)
         mock_redis = _build_mock_redis()
+        mock_redis.exists = AsyncMock(return_value=1)
         mock_llm = MagicMock()
         mock_llm.bind_tools = MagicMock(return_value=mock_llm)
         mock_llm.ainvoke = AsyncMock(return_value=_make_llm_response(
@@ -197,6 +205,8 @@ class TestScenarioB_PolicyBlock:
 
         with ExitStack() as stack:
             _enter_std_patches(stack, mock_db, mock_redis, mock_llm)
+            stack.enter_context(patch("agent.policies.get_redis_client",
+                                      new=AsyncMock(return_value=mock_redis)))
             stack.enter_context(patch("agent.tools.record_intervention", new_callable=AsyncMock))
             stack.enter_context(patch("agent.tools.connection_manager.send_to_session", mock_ws))
             final_state = await run_agent(_make_event_doc())
@@ -211,7 +221,7 @@ class TestScenarioB_PolicyBlock:
     async def test_notifications_disabled_blocks(self):
         from agent.graph import run_agent
 
-        prefs = {"notificationEnabled": False, "preferredIntervention": "SHORT_WALK",
+        prefs = {"notificationsEnabled": False, "preferredIntervention": "SHORT_WALK",
                  "preferredBreakDuration": 5, "personalizationEnabled": True}
         mock_db = _build_mock_db(preferences_doc=prefs)
         mock_redis = _build_mock_redis()
@@ -242,13 +252,13 @@ class TestScenarioC_Downgrade:
     @pytest.mark.asyncio
     async def test_suggest_break_downgraded_to_notification(self):
         from agent.graph import run_agent
-        from agent.policies import COOLDOWN_MINUTES, MAX_CONSECUTIVE_DISMISSALS
+        from agent.policies import COOLDOWN_SECONDS, DISMISSAL_DOWNGRADE_THRESHOLD
 
         dismissed = [
             {"sentAt": (datetime.now(timezone.utc) - timedelta(
-                minutes=COOLDOWN_MINUTES + 1 + i * 15)).isoformat(),
+                minutes=COOLDOWN_SECONDS + 1 + i * 15)).isoformat(),
              "response": "DISMISSED"}
-            for i in range(MAX_CONSECUTIVE_DISMISSALS)
+            for i in range(DISMISSAL_DOWNGRADE_THRESHOLD)
         ]
         mock_db = _build_mock_db(recent_interventions=dismissed)
         mock_redis = _build_mock_redis()
@@ -276,7 +286,7 @@ class TestScenarioC_Downgrade:
         assert final_state["tool_proposal"]["tool"] == "send_notification"
         assert final_state["tool_result"] == "SUCCESS"
         assert len(ws_messages) == 1
-        assert ws_messages[0]["type"] == "FOCUS_ALERT"
+        assert ws_messages[0]["type"] == "INTERVENTION"
 
 
 # ══════════════════════════════════════════════════════════════════════════

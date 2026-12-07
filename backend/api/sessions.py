@@ -5,7 +5,7 @@ from schemas.user import UserInDB
 from services.dependencies import get_current_user
 from services import session_service
 
-router = APIRouter()
+router = APIRouter(prefix="/api/session")
 
 
 @router.post("/start", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
@@ -17,7 +17,11 @@ async def start_session(
     Start a new focus session.
     409 if the user already has an active session.
     """
-    return await session_service.start_session(current_user.id, data)
+    return await session_service.start_session(
+        current_user.id,
+        data.mode,
+        data.taskType,
+    )
 
 
 @router.post("/end/{session_id}", response_model=SessionResponse)

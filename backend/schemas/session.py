@@ -59,14 +59,15 @@ class LiveSessionState(BaseModel):
 
 # ─── API response: session + live state merged ────────────────────────────
 class SessionResponse(BaseModel):
-    id: str
+    sessionId: str
     userId: str
     mode: SessionMode
     status: SessionStatus
-    taskType: Optional[str]
+    taskType: Optional[str] = None
     startTime: datetime
     endTime: Optional[datetime] = None
     durationSeconds: Optional[int] = None
+    liveState: Optional[LiveSessionState] = None
     # Live state fields — present when session is ACTIVE
     attention: Optional[float] = None
     fatigue: Optional[float] = None
@@ -76,5 +77,7 @@ class SessionResponse(BaseModel):
     # Summary fields — present when session is ENDED
     averageAttention: Optional[float] = None
     averageFatigue: Optional[float] = None
+    averageDistraction: Optional[float] = None
+    averageCognitiveLoad: Optional[float] = None
     totalInterventions: int = 0
     acceptedInterventions: int = 0

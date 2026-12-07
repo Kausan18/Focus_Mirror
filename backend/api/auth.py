@@ -5,7 +5,7 @@ from services import auth_service
 from services.dependencies import get_current_user
 from schemas.user import UserInDB
 
-router = APIRouter()
+router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

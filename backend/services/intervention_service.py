@@ -10,7 +10,7 @@ Handles the lifecycle of an intervention:
 from datetime import datetime, timezone
 from bson import ObjectId
 
-from database.mongodb import get_db
+from database.mongodb import get_database
 from services.session_service import _get_live_state
 
 
@@ -24,24 +24,32 @@ async def record_intervention(
     attention_before: float,
 ) -> dict:
     """
-    Called by the agent (Step 6) the moment it sends an intervention.
-    Stores the record — user response is filled in later via record_response().
+    Called by the agent the moment it sends an intervention.
+    Stores the record and increments totalInterventions on the session.
+    User response is filled in later via record_response().
     """
-    db = get_db()
+    db = await get_database()
     doc = {
-        "interventionId": intervention_id,   # UUID string — correlation token for WS round-trip
+        "interventionId": intervention_id,
         "sessionId": session_id,
         "userId": ObjectId(user_id),
         "type": intervention_type,
         "durationMinutes": duration_minutes,
         "reason": reason,
         "attentionBefore": attention_before,
-        "attentionAfter": None,       # filled when user responds
-        "response": None,             # ACCEPTED | DISMISSED | SNOOZED
+        "attentionAfter": None,
+        "response": None,
         "sentAt": datetime.now(timezone.utc),
         "respondedAt": None,
     }
     await db["interventions"].insert_one(doc)
+
+    # Increment sent counter immediately — independent of whether user responds
+    await db["sessions"].update_one(
+        {"_id": ObjectId(session_id)},
+        {"$inc": {"totalInterventions": 1}},
+    )
+
     return doc
 
 
@@ -51,13 +59,12 @@ async def record_response(
     response: str,    # ACCEPTED | DISMISSED | SNOOZED
 ) -> dict | None:
     """
-    Called by the WebSocket handler when the user responds to an intervention.
+    Called by the WebSocket handler when the user responds.
     Reads current attention from Redis to measure recovery effectiveness.
     Returns the updated intervention document.
     """
-    db = get_db()
+    db = await get_database()
 
-    # Snapshot attention right now — Member 4 uses before/after to measure recovery
     live_state = await _get_live_state(session_id)
     attention_after = live_state.attention if live_state else None
 
@@ -71,14 +78,12 @@ async def record_response(
         return_document=True,
     )
 
-    # Keep session-level counters in sync so the session summary is accurate
-    if result:
-        inc = {"totalInterventions": 1}
-        if response == "ACCEPTED":
-            inc["acceptedInterventions"] = 1
+    # Only acceptedInterventions increments here — totalInterventions was
+    # already incremented in record_intervention when the intervention was sent
+    if result and response == "ACCEPTED":
         await db["sessions"].update_one(
             {"_id": ObjectId(session_id)},
-            {"$inc": inc},
+            {"$inc": {"acceptedInterventions": 1}},
         )
 
     return result
@@ -86,7 +91,7 @@ async def record_response(
 
 async def get_session_interventions(session_id: str) -> list[dict]:
     """Return all interventions for a session — consumed by Member 4's analytics."""
-    db = get_db()
+    db = await get_database()
     cursor = db["interventions"].find(
         {"sessionId": session_id},
         sort=[("sentAt", 1)],

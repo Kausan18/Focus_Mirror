@@ -78,7 +78,7 @@ async def node_reason(state: AgentState) -> dict:
     logger.info(f"[graph] reason — event {state['event_type']}")
 
     llm = get_llm()
-    llm_with_tools = llm.bind_tools(ALL_TOOLS, tool_choice="required")
+    llm_with_tools = llm.bind_tools(ALL_TOOLS)
 
     context_json = json.dumps(state["context_snapshot"], indent=2, default=str)
     messages = await _prompt.aformat_messages(
@@ -117,18 +117,21 @@ async def node_check_policy(state: AgentState) -> dict:
     tool_name = proposal["tool"]
     tool_args = proposal["args"]
 
-    decision, reason, possibly_modified_args = check_policy(
-        tool_name=tool_name,
-        tool_args=tool_args,
-        context_snapshot=state["context_snapshot"],
-    )
+    policy_input = {
+        "sessionId": state["session_id"],
+        "toolName": tool_name,
+        "context": state["context_snapshot"],
+    }
+    policy_output = await check_policy(policy_input)
+    decision = policy_output["policyDecision"]
+    reason = policy_output.get("policyReason")
+    final_tool_name = policy_output.get("toolName", tool_name)
 
-    # Handle downgrade: policy approved but switched tool
-    final_proposal = proposal
-    if decision == "ALLOW" and possibly_modified_args.get("__downgraded_to__"):
-        new_tool = possibly_modified_args.pop("__downgraded_to__")
-        logger.info(f"[graph] Policy downgraded {tool_name} → {new_tool}")
-        final_proposal = {"tool": new_tool, "args": possibly_modified_args}
+    if decision == "ALLOW" and final_tool_name != tool_name:
+        logger.info(f"[graph] Policy downgraded {tool_name} → {final_tool_name}")
+        final_proposal = {"tool": final_tool_name, "args": tool_args}
+    else:
+        final_proposal = proposal
 
     logger.info(f"[graph] Policy: {decision} for tool '{final_proposal['tool']}'")
     return {
@@ -151,42 +154,32 @@ async def node_execute_tool(state: AgentState) -> dict:
     tool_name = proposal["tool"]
     tool_args = proposal["args"]
     session_id = state["session_id"]
-    user_id = state["user_id"]
-
-    # Attention at the moment of intervention (for before/after tracking)
-    current_state = state["context_snapshot"].get("currentState", {})
-    attention_before = current_state.get("attention", 0.0)
 
     logger.info(f"[graph] execute_tool: {tool_name} — session {session_id}")
 
+    tool_input = {
+        "sessionId": session_id,
+        "context": state["context_snapshot"],
+        "llmReason": tool_args.get("reason", ""),
+        "llmBreakType": tool_args.get("break_type"),
+        "llmDurationMinutes": tool_args.get("duration_minutes"),
+        "policyReason": state.get("policy_reason"),
+    }
+
     if tool_name == "suggest_break":
-        result, intervention_id = await execute_suggest_break(
-            args=tool_args,
-            session_id=session_id,
-            user_id=user_id,
-            attention_before=attention_before,
-        )
+        result_state = await execute_suggest_break(tool_input)
     elif tool_name == "send_notification":
-        result, intervention_id = await execute_send_notification(
-            args=tool_args,
-            session_id=session_id,
-            user_id=user_id,
-            attention_before=attention_before,
-        )
+        result_state = await execute_send_notification(tool_input)
     elif tool_name == "no_action":
-        result, intervention_id = await execute_no_action(
-            args=tool_args,
-            session_id=session_id,
-        )
+        result_state = await execute_no_action(tool_input)
     else:
-        logger.error(f"[graph] Unknown tool name from LLM: {tool_name}")
-        result = "ERROR"
-        intervention_id = None
+        logger.error(f"[graph] Unknown tool name: {tool_name}")
+        result_state = {"toolResult": "ERROR", "errorDetail": f"Unknown tool: {tool_name}"}
 
     return {
-        "tool_result": result,
-        "intervention_id": intervention_id,
-        "error_detail": None if result != "ERROR" else f"Unknown tool: {tool_name}",
+        "tool_result": result_state.get("toolResult", "ERROR"),
+        "intervention_id": result_state.get("interventionId"),
+        "error_detail": result_state.get("errorDetail"),
     }
 
 

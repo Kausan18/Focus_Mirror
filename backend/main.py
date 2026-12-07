@@ -50,18 +50,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from api import auth, sessions, focus, users, preferences, privacy, dl
+from api.auth        import router as auth_router
+from api.sessions    import router as sessions_router
+from api.dl          import router as dl_router
+from api.focus       import router as focus_router
+from api.users       import router as users_router
+from api.preferences import router as preferences_router
+from api.privacy     import router as privacy_router
+from websocket.session_ws import router as ws_router
 
-app.include_router(auth.router,        prefix="/api/auth",        tags=["Auth"])
-app.include_router(sessions.router,    prefix="/api/session",     tags=["Sessions"])
-app.include_router(focus.router,       prefix="/api/focus",       tags=["Focus"])
-app.include_router(users.router,       prefix="/api/user",        tags=["Users"])
-app.include_router(preferences.router, prefix="/api/preferences", tags=["Preferences"])
-app.include_router(privacy.router,     prefix="/api/privacy",     tags=["Privacy"])
-app.include_router(dl.router,          prefix="/api/dl",          tags=["DL Pipeline"])
-app.include_router(session_ws.router,  prefix="/ws",              tags=["WebSocket"])
-
+app.include_router(auth_router)
 
 @app.get("/health", tags=["Health"])
 async def health():
     return {"status": "ok", "service": "focusmirror-backend"}
+
+app.include_router(sessions_router)
+app.include_router(dl_router, prefix="/api/dl", tags=["DL"])
+app.include_router(focus_router)
+app.include_router(users_router)
+app.include_router(preferences_router)
+app.include_router(privacy_router)
+app.include_router(ws_router, prefix="/ws")

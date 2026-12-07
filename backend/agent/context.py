@@ -114,6 +114,12 @@ async def build_context(
                 if hasattr(doc.get("sentAt", ""), "isoformat") else str(doc.get("sentAt", "")),
             })
         context["recentInterventions"] = interventions
+        consecutive_dismissals = 0
+        for intervention in reversed(interventions):
+            if intervention.get("response") != "DISMISSED":
+                break
+            consecutive_dismissals += 1
+        context["session"]["consecutiveDismissals"] = consecutive_dismissals
     except Exception as e:
         logger.warning(f"[context] Interventions read failed for {session_id}: {e}")
 
@@ -122,7 +128,7 @@ async def build_context(
         prefs_doc = await db.preferences.find_one({"userId": ObjectId(user_id)})
         if prefs_doc:
             context["preferences"] = {
-                "notificationEnabled": prefs_doc.get("notificationEnabled", True),
+                "notificationsEnabled": prefs_doc.get("notificationsEnabled", True),
                 "preferredIntervention": prefs_doc.get("preferredIntervention", "SHORT_WALK"),
                 "preferredBreakDuration": prefs_doc.get("preferredBreakDuration", 5),
                 "personalizationEnabled": prefs_doc.get("personalizationEnabled", True),
@@ -179,7 +185,7 @@ async def build_context(
 def _default_preferences() -> dict:
     """Safe defaults if the preferences collection has no doc for this user."""
     return {
-        "notificationEnabled": True,
+        "notificationsEnabled": True,
         "preferredIntervention": "SHORT_WALK",
         "preferredBreakDuration": 5,
         "personalizationEnabled": True,

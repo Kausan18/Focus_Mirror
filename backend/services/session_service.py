@@ -1,270 +1,271 @@
-import json
 from datetime import datetime, timezone
-from typing import Optional
 from bson import ObjectId
-from fastapi import HTTPException, status
 
-from database.mongodb import get_db
-from database.redis import get_redis
-from schemas.session import (
-    SessionStart, SessionInDB, SessionResponse,
-    SessionStatus, LiveSessionState
-)
+from database.mongodb import get_database
+from database.redis import get_redis_client
+from schemas.session import SessionMode, SessionStatus, LiveSessionState, SessionResponse
+from websocket.connection_manager import connection_manager
 
-# Redis TTL: auto-expire live state 2 hours after last write.
-# Protects against sessions that were never explicitly ended (e.g. browser closed).
-SESSION_STATE_TTL_SECONDS = 7200  # 2 hours
+import logging
+logger = logging.getLogger(__name__)
 
-# Redis key pattern — consistent across all services
+
+# ── Redis key helper ──────────────────────────────────────────────────────────
+
 def _redis_key(session_id: str) -> str:
     return f"session:{session_id}:state"
 
 
-# ─── Internal helpers ─────────────────────────────────────────────────────
+# ── Live state helpers (used by prediction_service and agent context) ─────────
 
-def _doc_to_session(doc: dict) -> SessionInDB:
-    return SessionInDB(
-        id=str(doc["_id"]),
-        userId=str(doc["userId"]),
-        mode=doc["mode"],
-        status=doc["status"],
-        taskType=doc.get("taskType"),
-        startTime=doc["startTime"],
-        endTime=doc.get("endTime"),
-        durationSeconds=doc.get("durationSeconds"),
-        averageAttention=doc.get("averageAttention"),
-        averageFatigue=doc.get("averageFatigue"),
-        averageDistraction=doc.get("averageDistraction"),
-        averageCognitiveLoad=doc.get("averageCognitiveLoad"),
-        totalInterventions=doc.get("totalInterventions", 0),
-        acceptedInterventions=doc.get("acceptedInterventions", 0),
-    )
-
-
-def _build_response(session: SessionInDB, live: Optional[LiveSessionState] = None) -> SessionResponse:
-    resp = SessionResponse(
-        id=session.id,
-        userId=session.userId,
-        mode=session.mode,
-        status=session.status,
-        taskType=session.taskType,
-        startTime=session.startTime,
-        endTime=session.endTime,
-        durationSeconds=session.durationSeconds,
-        averageAttention=session.averageAttention,
-        averageFatigue=session.averageFatigue,
-        totalInterventions=session.totalInterventions,
-        acceptedInterventions=session.acceptedInterventions,
-    )
-    # Merge live state if available (active session)
-    if live:
-        resp.attention = live.attention
-        resp.fatigue = live.fatigue
-        resp.distraction = live.distraction
-        resp.cognitiveLoad = live.cognitiveLoad
-        resp.attentionTrend = live.attentionTrend
-    return resp
-
-
-async def _get_live_state(session_id: str) -> Optional[LiveSessionState]:
-    """Read current state from Redis. Returns None if key doesn't exist."""
-    redis = get_redis()
+async def _get_live_state(session_id: str) -> LiveSessionState | None:
+    redis = await get_redis_client()
     raw = await redis.get(_redis_key(session_id))
-    if not raw:
+    if raw is None:
         return None
+    import json
     data = json.loads(raw)
     return LiveSessionState(**data)
 
 
 async def _write_live_state(session_id: str, state: LiveSessionState):
-    """Write (or refresh) live state in Redis with TTL."""
-    redis = get_redis()
-    await redis.set(
-        _redis_key(session_id),
-        state.model_dump_json(),
-        ex=SESSION_STATE_TTL_SECONDS,
-    )
+    redis = await get_redis_client()
+    import json
+    await redis.setex(_redis_key(session_id), 7200, json.dumps(state.model_dump()))
 
 
-async def _delete_live_state(session_id: str):
-    redis = get_redis()
-    await redis.delete(_redis_key(session_id))
+async def update_live_state(session_id: str, updates: dict) -> LiveSessionState:
+    """Read → merge partial updates → write back. Preserves unchanged fields."""
+    current = await _get_live_state(session_id)
+    if current is None:
+        current = LiveSessionState()
+
+    current_dict = current.model_dump()
+    current_dict.update(updates)
+    current_dict["lastUpdated"] = datetime.now(timezone.utc).isoformat()
+
+    new_state = LiveSessionState(**current_dict)
+    await _write_live_state(session_id, new_state)
+    return new_state
 
 
-# ─── Core session operations ──────────────────────────────────────────────
+# ── Session lifecycle ─────────────────────────────────────────────────────────
 
-async def start_session(user_id: str, data: SessionStart) -> SessionResponse:
-    db = get_db()
-    sessions = db["sessions"]
+async def start_session(user_id: str, mode: SessionMode, task_type: str | None = None) -> SessionResponse:
+    db = await get_database()
 
-    # Enforce one active session per user
-    existing = await sessions.find_one({"userId": ObjectId(user_id), "status": SessionStatus.ACTIVE})
+    # Reject if user already has an active session
+    existing = await db["sessions"].find_one({"userId": ObjectId(user_id), "status": "ACTIVE"})
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session already active: {str(existing['_id'])}. End it before starting a new one.",
-        )
+        raise ValueError("User already has an active session")
 
     now = datetime.now(timezone.utc)
     doc = {
-        "userId": ObjectId(user_id),
-        "mode": data.mode,
-        "status": SessionStatus.ACTIVE,
-        "taskType": data.taskType,
-        "startTime": now,
-        "endTime": None,
+        "userId":       ObjectId(user_id),
+        "mode":         mode.value,
+        "status":       "ACTIVE",
+        "taskType":     task_type,
+        "startTime":    now,
+        "endTime":      None,
         "durationSeconds": None,
-        "totalInterventions": 0,
+        "averageAttention":     None,
+        "averageFatigue":       None,
+        "averageDistraction":   None,
+        "averageCognitiveLoad": None,
+        "totalInterventions":   0,
         "acceptedInterventions": 0,
     }
-
-    result = await sessions.insert_one(doc)
+    result = await db["sessions"].insert_one(doc)
     session_id = str(result.inserted_id)
 
-    # Initialize live state in Redis — zeroed out, DL pipeline will populate it
-    initial_state = LiveSessionState(
-        lastUpdated=now.isoformat()
-    )
-    await _write_live_state(session_id, initial_state)
+    # Initialise Redis state to zeros
+    initial = LiveSessionState()
+    await _write_live_state(session_id, initial)
 
-    doc["_id"] = result.inserted_id
-    session = _doc_to_session(doc)
-    return _build_response(session, initial_state)
+    logger.info(f"Session started: {session_id} user={user_id} mode={mode.value}")
+    return SessionResponse(
+        sessionId=session_id,
+        userId=user_id,
+        mode=mode,
+        status=SessionStatus.ACTIVE,
+        taskType=task_type,
+        startTime=now,
+        liveState=initial,
+    )
 
 
 async def end_session(user_id: str, session_id: str) -> SessionResponse:
-    db = get_db()
-    sessions = db["sessions"]
+    db = await get_database()
 
+    # Fetch the session and verify ownership
     try:
-        oid = ObjectId(session_id)
+        doc = await db["sessions"].find_one({"_id": ObjectId(session_id)})
     except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid session ID")
-
-    doc = await sessions.find_one({"_id": oid})
+        doc = None
 
     if not doc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
-
+        raise ValueError(f"Session {session_id} not found")
     if str(doc["userId"]) != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+        raise PermissionError("Session belongs to a different user")
+    if doc["status"] != "ACTIVE":
+        raise ValueError("Session is not active")
 
-    if doc["status"] == SessionStatus.ENDED:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Session already ended")
-
-    # Read final live state before deleting from Redis
+    # Read final live state from Redis for the summary
     live = await _get_live_state(session_id)
 
     now = datetime.now(timezone.utc)
-    duration = int((now - doc["startTime"].replace(tzinfo=timezone.utc)).total_seconds())
+    started_at = doc["startTime"]
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    duration_seconds = int((now - started_at).total_seconds())
 
-    update = {
-        "status": SessionStatus.ENDED,
-        "endTime": now,
-        "durationSeconds": duration,
+    # Build summary fields from live state (best available without full history scan)
+    summary_update = {
+        "status":    "ENDED",
+        "endTime":   now,
+        "durationSeconds": duration_seconds,
     }
-
-    # If we have live state, write it as the session summary
-    # In a real system, the state estimator accumulates running averages —
-    # for now we store the final snapshot values as the summary.
     if live:
-        update["averageAttention"] = live.attention
-        update["averageFatigue"] = live.fatigue
-        update["averageDistraction"] = live.distraction
-        update["averageCognitiveLoad"] = live.cognitiveLoad
+        summary_update.update({
+            "averageAttention":     live.attention,
+            "averageFatigue":       live.fatigue,
+            "averageDistraction":   live.distraction,
+            "averageCognitiveLoad": live.cognitiveLoad,
+        })
 
-    await sessions.update_one({"_id": oid}, {"$set": update})
-    await _delete_live_state(session_id)
-
-    # Fetch the updated doc to return
-    updated_doc = await sessions.find_one({"_id": oid})
-    session = _doc_to_session(updated_doc)
-    return _build_response(session)
-
-
-async def get_current_session(user_id: str) -> SessionResponse:
-    db = get_db()
-    sessions = db["sessions"]
-
-    doc = await sessions.find_one(
-        {"userId": ObjectId(user_id), "status": SessionStatus.ACTIVE}
+    await db["sessions"].update_one(
+        {"_id": ObjectId(session_id)},
+        {"$set": summary_update}
     )
+
+    # Delete Redis live state — session is over
+    redis = await get_redis_client()
+    await redis.delete(_redis_key(session_id))
+
+    logger.info(f"Session ended: {session_id} duration={duration_seconds}s")
+
+    # Build response object for the WebSocket push
+    response = SessionResponse(
+        sessionId=session_id,
+        userId=user_id,
+        mode=SessionMode(doc["mode"]),
+        status=SessionStatus.ENDED,
+        startTime=started_at,
+        endTime=now,
+        durationSeconds=duration_seconds,
+        liveState=live,
+    )
+
+    # Push SESSION_END to any connected WebSocket client, then clean up the connection
+    await connection_manager.send_to_session(session_id, {
+        "type": "SESSION_END",
+        "summary": {
+            "sessionId":       session_id,
+            "durationSeconds": duration_seconds,
+            "averageAttention":     live.attention if live else None,
+            "averageFatigue":       live.fatigue if live else None,
+            "averageDistraction":   live.distraction if live else None,
+            "averageCognitiveLoad": live.cognitiveLoad if live else None,
+        }
+    })
+    connection_manager.disconnect(session_id)  # clean up registry — session is over
+
+    return response
+
+
+async def get_current_session(user_id: str) -> SessionResponse | None:
+    db = await get_database()
+    doc = await db["sessions"].find_one({"userId": ObjectId(user_id), "status": "ACTIVE"})
     if not doc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No active session"
-        )
+        return None
 
-    session = _doc_to_session(doc)
-    live = await _get_live_state(session.id)
-    return _build_response(session, live)
+    session_id = str(doc["_id"])
+    live = await _get_live_state(session_id)
 
+    started_at = doc["startTime"]
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
 
-async def get_session_by_id(user_id: str, session_id: str) -> SessionResponse:
-    db = get_db()
-    sessions = db["sessions"]
+    return SessionResponse(
+        sessionId=session_id,
+        userId=user_id,
+        mode=SessionMode(doc["mode"]),
+        status=SessionStatus.ACTIVE,
+        taskType=doc.get("taskType"),
+        startTime=started_at,
+        liveState=live,
+        totalInterventions=doc.get("totalInterventions", 0),
+        acceptedInterventions=doc.get("acceptedInterventions", 0),
+    )
 
+async def get_session_by_id(user_id: str, session_id: str) -> SessionResponse | None:
+    db = await get_database()
     try:
-        oid = ObjectId(session_id)
+        doc = await db["sessions"].find_one({"_id": ObjectId(session_id)})
     except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid session ID")
+        return None
 
-    doc = await sessions.find_one({"_id": oid})
+    if not doc or str(doc["userId"]) != user_id:
+        return None
 
-    if not doc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    session_id_str = str(doc["_id"])
+    live = await _get_live_state(session_id_str) if doc["status"] == "ACTIVE" else None
 
-    if str(doc["userId"]) != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session")
+    started_at = doc["startTime"]
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
 
-    session = _doc_to_session(doc)
+    end_time = doc.get("endTime")
+    if end_time and end_time.tzinfo is None:
+        end_time = end_time.replace(tzinfo=timezone.utc)
 
-    # If somehow still active, include live state
-    live = None
-    if session.status == SessionStatus.ACTIVE:
-        live = await _get_live_state(session_id)
-
-    return _build_response(session, live)
-
+    return SessionResponse(
+        sessionId=session_id_str,
+        userId=user_id,
+        mode=SessionMode(doc["mode"]),
+        status=SessionStatus(doc["status"]),
+        taskType=doc.get("taskType"),
+        startTime=started_at,
+        endTime=end_time,
+        durationSeconds=doc.get("durationSeconds"),
+        liveState=live,
+        totalInterventions=doc.get("totalInterventions", 0),
+        acceptedInterventions=doc.get("acceptedInterventions", 0),
+    )
 
 async def get_session_history(user_id: str, limit: int = 20) -> list[SessionResponse]:
-    db = get_db()
-    sessions = db["sessions"]
-
-    cursor = sessions.find(
+    db = await get_database()
+    cursor = db["sessions"].find(
         {"userId": ObjectId(user_id)},
-        sort=[("startTime", -1)],   # newest first
-        limit=limit,
+        sort=[("startTime", -1)],
+        limit=limit
     )
+    docs = await cursor.to_list(length=limit)
 
     results = []
-    async for doc in cursor:
-        session = _doc_to_session(doc)
-        results.append(_build_response(session))
+    for doc in docs:
+        started_at = doc["startTime"]
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
 
+        end_time = doc.get("endTime")
+        if end_time and end_time.tzinfo is None:
+            end_time = end_time.replace(tzinfo=timezone.utc)
+
+        results.append(SessionResponse(
+            sessionId=str(doc["_id"]),
+            userId=user_id,
+            mode=SessionMode(doc["mode"]),
+            status=SessionStatus(doc["status"]),
+            taskType=doc.get("taskType"),
+            startTime=started_at,
+            endTime=end_time,
+            durationSeconds=doc.get("durationSeconds"),
+            averageAttention=doc.get("averageAttention"),
+            averageFatigue=doc.get("averageFatigue"),
+            averageDistraction=doc.get("averageDistraction"),
+            averageCognitiveLoad=doc.get("averageCognitiveLoad"),
+            totalInterventions=doc.get("totalInterventions", 0),
+            acceptedInterventions=doc.get("acceptedInterventions", 0),
+        ))
     return results
-
-
-# ─── Internal: used by Step 4 state estimator to write DL predictions ─────
-
-async def update_live_state(session_id: str, updates: dict):
-    """
-    Called by the state estimator after processing DL predictions.
-    Reads current state, merges updates, writes back to Redis.
-    This is the write path for real-time attention data.
-    """
-    redis = get_redis()
-    raw = await redis.get(_redis_key(session_id))
-
-    if raw:
-        current = json.loads(raw)
-        current.update(updates)
-        current["lastUpdated"] = datetime.now(timezone.utc).isoformat()
-        state = LiveSessionState(**current)
-    else:
-        # Session state expired or doesn't exist — initialize fresh
-        updates["lastUpdated"] = datetime.now(timezone.utc).isoformat()
-        state = LiveSessionState(**updates)
-
-    await _write_live_state(session_id, state)
-    return state
