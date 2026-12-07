@@ -55,13 +55,14 @@ export const MOCK_INTERVENTION: InterventionMessage = {
   },
 };
 
-/** Shape from Build_Log L426 (no `reason`), to exercise the optional field. */
+/** Secondary intervention mock (`BREATHING` with confirmed required `reason`). */
 export const MOCK_INTERVENTION_WITHOUT_REASON: InterventionMessage = {
   type: "INTERVENTION",
   interventionId: "mock-intervention-2",
   recommendation: {
     type: "BREATHING",
     duration: 5,
+    reason: "Elevated fatigue detected during continuous focus block",
   },
 };
 

@@ -1,112 +1,117 @@
 /**
  * WebSocket protocol types for the FocusMirror session socket.
  *
- * SOURCE OF TRUTH: Build_Log.md, "Step 5 — WebSocket Server" (L361-468).
+ * SOURCE OF TRUTH: Confirmed Backend Schema Reference + docs/Build_Log.md.
  *
- * Endpoint (L401):   ws://<host>/ws/session/{sessionId}?token=<jwt>
- * Auth (L404):       JWT passed as `token` query parameter.
- * Flow (L406-412):   validate token → verify session ACTIVE & owned by user →
- *                    register → server sends CONNECTED → message loop.
- *
- * Rules:
- *  - Only documented fields are typed.
- *  - Fields that the server sends but whose contents are undocumented are
- *    typed `unknown`, forcing callers to narrow before use.
- *
- * PENDING (not documented): close codes / reasons for invalid token,
- * inactive session or wrong owner; server behaviour on malformed messages.
+ * Endpoint:  ws://<host>/ws/session/{sessionId}?token=<jwt>
+ * Auth:      JWT passed as `token` query parameter.
+ * Flow:      validate token → verify session ACTIVE & owned by user →
+ *            register → server sends CONNECTED → message loop.
  */
 
 import type {
   InterventionResponseValue,
   InterventionType,
+  LiveSessionState,
   UnitScore,
 } from "./api";
 
-/** WebSocket path template (L401). Base URL comes from NEXT_PUBLIC_WS_BASE_URL. */
+/** WebSocket path template. Base URL comes from NEXT_PUBLIC_WS_BASE_URL. */
 export type SessionSocketPath = `/ws/session/${string}`;
 
 /* -------------------------------------------------------------------------- */
-/* Backend → Frontend (L416-436, L452)                                        */
+/* WebSocket Close Codes                                                      */
 /* -------------------------------------------------------------------------- */
 
-/** L420 */
-export type ConnectedMessage = {
+/** Documented backend WebSocket close codes. */
+export const WS_CLOSE_CODES = {
+  /** Invalid or missing JWT. */
+  INVALID_OR_MISSING_JWT: 4001,
+  /** Session not found, not active, or wrong user. */
+  SESSION_UNAVAILABLE_OR_FORBIDDEN: 4003,
+} as const;
+
+export type WsCloseCode = (typeof WS_CLOSE_CODES)[keyof typeof WS_CLOSE_CODES];
+
+/* -------------------------------------------------------------------------- */
+/* Backend → Frontend                                                         */
+/* -------------------------------------------------------------------------- */
+
+export interface ConnectedMessage {
   type: "CONNECTED";
   sessionId: string;
   message: string;
-};
+}
 
-/**
- * STATE_UPDATE payload (L423): `{"attention": 0.72, "fatigue": 0.31, ...}`.
- * Only `attention` and `fatigue` are explicitly shown.
- * PENDING: the remaining fields are elided ("...") in Build_Log. They are
- * expected — but NOT confirmed — to match `LiveSessionState` (L217-230).
- * Extra fields are allowed as `unknown` until confirmed.
- */
-export type StateUpdatePayload = {
-  attention: UnitScore;
-  fatigue: UnitScore;
-  readonly [unconfirmedField: string]: unknown;
-};
+/** Full payload of `STATE_UPDATE` WebSocket messages (`LiveSessionState`). */
+export type StateUpdatePayload = LiveSessionState;
 
-/** L423 */
-export type StateUpdateMessage = {
+export interface StateUpdateMessage {
   type: "STATE_UPDATE";
   payload: StateUpdatePayload;
-};
+}
 
-/**
- * Intervention recommendation.
- * `type` + `duration` shown at L426; `reason` shown in the agent example at L390-394.
- * `reason` is optional because the protocol example at L426 omits it.
- * PENDING: unit of `duration` is not stated for the WebSocket message
- * (the interventions collection stores `durationMinutes`, L468/L570).
- */
-export type InterventionRecommendation = {
+/** Intervention recommendation (`duration` is measured in minutes). */
+export interface InterventionRecommendation {
   type: InterventionType;
+  /** Duration in minutes. */
   duration: number;
-  reason?: string;
-};
+  reason: string;
+}
 
-/** L426, L387-395 */
-export type InterventionMessage = {
+export interface InterventionMessage {
   type: "INTERVENTION";
+  /** UUID string. */
   interventionId: string;
   recommendation: InterventionRecommendation;
-};
+}
 
-/**
- * L429: `{"type":"FOCUS_ALERT","alertType":"SUSTAINED_DROP","severity":"HIGH","payload":{...}}`
- * PENDING: full set of `alertType` and `severity` values, and `payload` contents.
- * Typed as `string` / `unknown` because only single example values are documented.
- */
-export type FocusAlertMessage = {
+export type FocusAlertType =
+  | "SUSTAINED_DROP"
+  | "HIGH_FATIGUE"
+  | "RECOVERY_DETECTED";
+
+export type FocusAlertSeverity = "LOW" | "MEDIUM" | "HIGH";
+
+export interface FocusAlertPayload {
+  attention: UnitScore;
+  duration: number;
+  fatigue: UnitScore;
+  trend: string;
+}
+
+export interface FocusAlertMessage {
   type: "FOCUS_ALERT";
-  alertType: string;
-  severity: string;
-  payload: unknown;
-};
+  alertType: FocusAlertType;
+  severity: FocusAlertSeverity;
+  payload: FocusAlertPayload;
+}
 
-/** L432 */
-export type AgentMessage = {
+export interface AgentMessage {
   type: "AGENT_MESSAGE";
   content: string;
-};
+}
 
-/**
- * L435: `{"type":"SESSION_END","summary":{...}}`
- * PENDING: `summary` contents not documented.
- */
-export type SessionEndMessage = {
+export interface SessionEndSummary {
+  sessionId: string;
+  durationSeconds: number;
+  averageAttention: UnitScore;
+  averageFatigue: UnitScore;
+  averageDistraction: UnitScore;
+  averageCognitiveLoad: UnitScore;
+  totalInterventions: number;
+  acceptedInterventions: number;
+}
+
+export interface SessionEndMessage {
   type: "SESSION_END";
-  summary: unknown;
-};
+  summary: SessionEndSummary;
+}
 
-/** L452: server reply to PING. */
-export type PongMessage = {
+/** Server reply to PING. */
+export interface PongMessage {
   type: "PONG";
-};
+}
 
 export type ServerMessage =
   | ConnectedMessage
@@ -130,22 +135,21 @@ export const SERVER_MESSAGE_TYPES: readonly ServerMessageType[] = [
 ] as const;
 
 /* -------------------------------------------------------------------------- */
-/* Frontend → Backend (L438-453)                                              */
+/* Frontend → Backend                                                         */
 /* -------------------------------------------------------------------------- */
 
-/** L441-448 — note the nested `payload` object (Build_Log shape, not the system-design shape). */
-export type InterventionResponseMessage = {
+export interface InterventionResponseMessage {
   type: "INTERVENTION_RESPONSE";
   payload: {
     interventionId: string;
     response: InterventionResponseValue;
   };
-};
+}
 
-/** L451: keepalive. */
-export type PingMessage = {
+/** Keepalive message. */
+export interface PingMessage {
   type: "PING";
-};
+}
 
 export type ClientMessage = InterventionResponseMessage | PingMessage;
 
