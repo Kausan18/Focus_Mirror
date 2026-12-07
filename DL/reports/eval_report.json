@@ -1,0 +1,50 @@
+{
+  "checkpoint": "D:\\FocusMirror_DL\\models\\focus_mlp.pt",
+  "arch": {
+    "in_dim": 27,
+    "hidden_dims": [
+      128,
+      64
+    ],
+    "dropout": 0.3,
+    "n_out": 4
+  },
+  "trained_heads": [
+    "fatigue"
+  ],
+  "best_epoch": 6,
+  "best_val_loss": 0.6478723883628845,
+  "training_metrics": {
+    "train": {
+      "fatigue": {
+        "n": 10025,
+        "accuracy": 0.8259351620947631,
+        "positive_rate": 0.500049889087677,
+        "auc": 0.9066417338861498
+      }
+    },
+    "val": {
+      "fatigue": {
+        "n": 5939,
+        "accuracy": 0.637986192961778,
+        "positive_rate": 0.5485771894454956,
+        "auc": 0.7252231273479632
+      }
+    },
+    "test": {
+      "fatigue": {
+        "n": 1825,
+        "accuracy": 0.616986301369863,
+        "positive_rate": 0.3835616409778595,
+        "auc": 0.6476850793650794
+      }
+    }
+  },
+  "source_files": [
+    "nthu_features_full.npz"
+  ],
+  "plots": [
+    "D:\\FocusMirror_DL\\reports\\training_curves.png"
+  ],
+  "mode": "checkpoint_only"
+}
